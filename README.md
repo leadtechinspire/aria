@@ -1,6 +1,17 @@
 # Aria's Agent Fleet
 
-An autonomous, project-agnostic multi-agent engineering organisation led by **Aria**. Drop it into any repository and you get 30 named agents, 20 governance rules, 12 reusable skills, a live command-centre dashboard, a persistent knowledge graph, an autonomous pipeline, and a full control plane — running on whatever agent runtime you use — Cursor, Claude Code, Codex or Kimi — with the orchestrator picking the cheapest capable model for each role on that runtime.
+> **Autonomous multi-agent AI engineering team for any codebase — runs on Cursor, Claude Code, Codex, and Kimi.**
+
+![Agents](https://img.shields.io/badge/agents-30-blue) ![Rules](https://img.shields.io/badge/rules-20-green) ![Skills](https://img.shields.io/badge/skills-12-orange) ![Runtimes](https://img.shields.io/badge/runtimes-Cursor%20%7C%20Claude%20Code%20%7C%20Codex%20%7C%20Kimi-purple) ![License](https://img.shields.io/badge/license-MIT-lightgrey)
+
+An autonomous, project-agnostic multi-agent engineering organisation led by **Aria**. Drop it into any repository and you get 30 named AI agents, 20 governance rules, 12 reusable skills, a live command-centre dashboard, a persistent knowledge graph, an autonomous pipeline, and a full control plane — running on whatever agent runtime you use — Cursor, Claude Code, Codex or Kimi — with the orchestrator picking the cheapest capable model for each role on that runtime.
+
+## Who is this for?
+
+- **Engineering teams** who want an AI agent fleet that ships features end-to-end without manual prompt engineering per task
+- **Solo developers** who want a full autonomous AI engineering team — frontend, backend, QA, security, SEO, and release — in a single drop-in package
+- **AI-native startups** looking for a production-ready multi-agent orchestration system with governance, cost control, and human approval gates built in
+- **Platform engineers** evaluating LLM orchestration frameworks across Cursor, Claude Code, OpenAI Codex, or Kimi
 
 ---
 
