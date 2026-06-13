@@ -1,0 +1,70 @@
+version: 1
+# ── Self-improvement calibration thresholds ────────────────────────────────────
+# Mnemo reads this to determine when a trigger or gate is firing too aggressively
+# (false positive) or too rarely (false negative). After every 10 completed tasks,
+# Mnemo produces a calibration-report.md with proposed threshold changes.
+# A human reviews and approves changes to this file.
+
+evaluation:
+  min_tasks_before_calibrating: 10    # don't calibrate on fewer than 10 data points
+  calibration_report_path: .project/knowledge/calibration-report.md
+  auto_apply_threshold_changes: false  # always require human approval for threshold changes
+
+# ── Gate false-positive tracking ──────────────────────────────────────────────
+# A gate is a "false positive" if it triggered but its agent found nothing to do.
+gate_calibration:
+
+  security_review:
+    current_trigger_conditions: [auth, rbac, tenancy, finance, export, destructive_action, remote_device_action, ai_automation_tooling, external_sharing]
+    false_positive_threshold: 0.30    # if >30% of triggers find nothing → flag for review
+    recommendation_if_exceeded: "Consider adding path-pattern specificity to security trigger conditions"
+
+  architecture_review:
+    current_trigger_conditions: [shared_schema, public_api, event_contract, rbac, tenancy, workflow_engine, shared_ui, external_integration]
+    false_positive_threshold: 0.25
+    recommendation_if_exceeded: "Consider requiring minimum impact score before triggering architecture review"
+
+  seo_review:
+    current_trigger_conditions: [public_page_change]
+    false_positive_threshold: 0.20
+    recommendation_if_exceeded: "Add file-path filter — only trigger for pages in public/ or app/(marketing)/"
+
+# ── Agent rework rate tracking ────────────────────────────────────────────────
+# Rework = Bridge or Scout had to send work back to the originating agent.
+agent_quality:
+
+  acceptable_rework_rate: 0.15        # >15% rework rate = flag for review
+  performance_window_tasks: 20        # look at last 20 tasks per agent
+
+  thresholds_by_agent:
+    backend-lead:        { max_rework_rate: 0.10, max_escalation_rate: 0.20 }
+    frontend-lead:       { max_rework_rate: 0.15, max_escalation_rate: 0.20 }
+    database-migration-engineer: { max_rework_rate: 0.05, max_escalation_rate: 0.15 }
+    integration-manager: { max_rework_rate: 0.10, max_escalation_rate: 0.15 }
+
+  action_if_exceeded:
+    - "Pair high-rework agent with a reviewer agent on the next 3 tasks"
+    - "Add a pre-implementation review step to the agent's workflow"
+    - "Surface pattern to Mnemo for learned-patterns.md"
+
+# ── Skill auto-update detection ───────────────────────────────────────────────
+# If the same pattern appears in 3+ task completion reports, Mnemo proposes
+# adding it to the relevant skill file.
+skill_update_detection:
+  min_occurrences: 3
+  pattern_similarity_threshold: 0.70   # keyword overlap ratio
+  output_proposal_path: .project/knowledge/skill-update-proposals.md
+  require_human_approval: true
+
+# ── Triage calibration ────────────────────────────────────────────────────────
+triage_calibration:
+  # Track how often Aria's initial squad size was right
+  squad_size_accuracy:
+    track: true
+    acceptable_deviation: 2    # ±2 agents from initial estimate is acceptable
+
+  # Track risk classification accuracy
+  risk_classification:
+    track: true
+    # If a task classified as "low" triggered security review → misclassification
+    misclassification_log: .project/knowledge/triage-misclassifications.log

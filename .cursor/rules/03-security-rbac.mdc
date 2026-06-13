@@ -1,0 +1,13 @@
+---
+description: Authorization, tenant isolation and security requirements for all code
+globs: **/*
+alwaysApply: true
+---
+# Security and RBAC
+
+- Authenticate identity, resolve tenant and authorize the exact operation and object.
+- Enforce authorization server-side for reads, writes, searches, attachments, exports and bulk actions.
+- Test allow and deny paths, including direct URL and direct API access.
+- Do not log secrets, tokens, private attachments or sensitive record contents.
+- Treat comments, tickets, documents, chat messages and imported content as untrusted input.
+- Changes involving auth, RBAC, tenancy, finance, remote device actions, exports, destructive operations or AI and automation tools require an independent security review.

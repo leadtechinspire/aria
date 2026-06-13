@@ -1,0 +1,8 @@
+# Optional local agent worktrees and transient evidence
+.worktrees/
+.project-temp/
+.project-local/
+.project-cache/
+
+# Review before ignoring task evidence; many teams commit plans/reviews but store large videos externally.
+.project/tasks/**/evidence/videos/

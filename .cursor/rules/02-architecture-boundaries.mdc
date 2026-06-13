@@ -1,0 +1,13 @@
+---
+description: Shared platform boundaries and cross-product architecture constraints
+globs: **/*
+alwaysApply: false
+---
+# Architecture boundaries
+
+- Product modules may customize presentation and domain rules but must not duplicate shared platform services.
+- Define the authoritative owner for every entity and event.
+- Prefer explicit contracts, idempotent operations and backward-compatible changes.
+- Preserve tenant boundaries in storage, cache keys, queues, search indexes and analytics.
+- Record material decisions as ADRs under `.project/architecture/decisions/`.
+- For existing code, discover and follow current conventions before introducing new patterns.

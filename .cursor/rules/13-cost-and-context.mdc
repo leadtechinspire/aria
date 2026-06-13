@@ -1,0 +1,13 @@
+---
+description: Multi-model cost control, context hygiene and escalation policy
+globs: .project/tasks/**/*
+alwaysApply: false
+---
+# Cost and context control
+
+- Use the smallest capable squad and model.
+- Keep task packets concise and link to authoritative files instead of pasting entire repositories.
+- Escalate to Opus only for ambiguous, high-risk or cross-domain decisions.
+- Avoid parallel agents working on the same files.
+- Stop after three failed attempts. Write `.project/tasks/<TASK-ID>/escalation.md` using the template at `.project/templates/escalation.md`. Set status to `blocked`. Do not retry a fourth time silently.
+- Do not silently switch models for roles where model choice is a governance requirement.

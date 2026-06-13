@@ -1,0 +1,117 @@
+version: 1
+# ── Event-driven task generation ──────────────────────────────────────────────
+# Defines what external signals automatically create task packets.
+# The event_router.py script reads this config and writes task packets to
+# .project/tasks/ when conditions are met.
+
+triggers:
+
+  ci_failure:
+    description: A CI pipeline run fails on a branch
+    source: github_actions | gitlab_ci | webhook
+    condition:
+      status: failed
+      branch_pattern: "^(?!main|master)" # only feature/fix branches
+    cooldown_minutes: 30  # don't create duplicate tasks within this window
+    task:
+      title_template: "CI failure on {branch} — {workflow_name}"
+      risk: medium
+      auto_assign:
+        - pattern: "test.*frontend|jest|vitest|cypress"
+          agent: frontend-lead       # Nova
+        - pattern: "test.*backend|pytest|rspec|go test"
+          agent: backend-lead        # Forge
+        - pattern: "migration|db|schema"
+          agent: database-migration-engineer  # Shift
+        - pattern: ".*"              # fallback
+          agent: aria  # Aria
+      attach: [logs_url, failing_tests, branch_name, commit_sha]
+      security_gates: false
+
+  dependency_vulnerability:
+    description: A critical or high CVE is found in a dependency
+    source: dependabot | snyk | trivy | github_security
+    condition:
+      severity: [critical, high]
+    cooldown_minutes: 60
+    task:
+      title_template: "Security: {severity} CVE in {package_name} ({cve_id})"
+      risk: high
+      auto_assign:
+        - agent: security-reviewer   # Shield
+      attach: [cve_id, package_name, current_version, patched_version, affected_products]
+      security_gates: true
+      mandatory_human_approval: false  # Shield reviews; only escalates if remediation is non-trivial
+
+  error_rate_spike:
+    description: Error rate exceeds threshold in production (from Sentry/Datadog/OTEL)
+    source: sentry | datadog | alertmanager | pagerduty
+    condition:
+      error_rate_increase_percent: 50   # 50% increase over 10-min baseline
+      minimum_error_count: 10           # ignore noise
+      environment: production
+    cooldown_minutes: 15
+    task:
+      title_template: "Production error spike: {service_name} ({error_count} errors/min)"
+      risk: critical
+      auto_assign:
+        - agent: infrastructure-sre   # Anchor
+        - agent: backend-lead         # Forge (for investigation)
+      attach: [sentry_url, error_message, stack_trace_sample, affected_service, alert_url]
+      security_gates: false
+
+  latency_degradation:
+    description: p95 latency exceeds SLO baseline (see slo-baselines.yaml)
+    source: datadog | prometheus | otel
+    condition:
+      p95_multiplier: 2.0    # p95 is 2x the baseline
+      duration_minutes: 5    # sustained for 5 minutes
+      environment: production
+    cooldown_minutes: 20
+    task:
+      title_template: "Latency SLO breach: {endpoint} p95={measured_ms}ms (baseline={baseline_ms}ms)"
+      risk: high
+      auto_assign:
+        - agent: performance-engineer  # Blaze
+        - agent: infrastructure-sre    # Anchor
+      attach: [endpoint, measured_p95_ms, baseline_ms, trace_url]
+      security_gates: false
+
+  customer_feedback_volume:
+    description: Support ticket volume for a feature exceeds weekly threshold
+    source: intercom | zendesk | linear | jira
+    condition:
+      tag_pattern: "bug|regression|broken|not-working"
+      count_in_7_days: 5       # 5+ tagged tickets in a week
+      same_feature_area: true
+    cooldown_minutes: 1440     # once per day per feature area
+    task:
+      title_template: "Customer feedback threshold: {feature_area} ({ticket_count} tickets this week)"
+      risk: medium
+      auto_assign:
+        - agent: portfolio-product-director  # Vera — product decision needed
+      attach: [ticket_urls, feature_area, common_phrases, affected_product]
+      security_gates: false
+
+  container_health_failure:
+    description: A service container fails its health check repeatedly
+    source: docker | kubernetes | compose
+    condition:
+      health_status: unhealthy
+      consecutive_failures: 3
+      environment: [staging, production]
+    cooldown_minutes: 10
+    task:
+      title_template: "Container unhealthy: {container_name} in {environment}"
+      risk: critical
+      auto_assign:
+        - agent: infrastructure-sre  # Anchor
+      attach: [container_name, environment, health_check_output, recent_logs]
+      security_gates: false
+
+# ── Routing rules ──────────────────────────────────────────────────────────────
+routing:
+  task_id_prefix: AUTO
+  output_directory: .project/tasks/
+  notify_orchestrator: true      # write .project/tasks/pending-triage.signal
+  dry_run_env_var: EVENT_ROUTER_DRY_RUN   # set to "true" to log without writing

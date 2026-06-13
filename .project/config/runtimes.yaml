@@ -1,0 +1,75 @@
+version: 1
+# ─────────────────────────────────────────────────────────────────────────────
+# Runtime adapters — how the SAME fleet runs on different agent harnesses.
+#
+# The orchestrator detects (or is told) the active runtime, resolves each role's
+# model for that runtime's provider (cheapest capable tier — see providers.yaml),
+# and launches via the command template below. Placeholders are substituted by
+# runtime_cmd.py:
+#   {MODEL}   resolved model id      {PROMPT}  the opening prompt (added as argv)
+#   {WRITE}   write_flags or read_flags depending on the agent's readonly flag
+#
+# Pick the active runtime with PROJECT_RUNTIME (or `auto` to detect by which CLI
+# is installed). Unknown/absent CLI -> the `manual` adapter just prints the prompt
+# and the model to use, so the fleet still works by hand anywhere.
+# ─────────────────────────────────────────────────────────────────────────────
+
+default_runtime: auto             # auto | cursor | claude-code | codex | kimi | manual
+detect_order: [cursor, claude-code, codex, kimi]
+
+runtimes:
+
+  cursor:
+    provider: cursor              # resolves via model-routing.yaml (Cursor model ids)
+    detect_bin: cursor-agent
+    bin: cursor-agent
+    # cursor-agent -p --output-format text [--model ID] [--force] "<prompt>"
+    template: "{BIN} -p --output-format text {MODEL} {WRITE} {PROMPT}"
+    model_flag: "--model {MODEL}"
+    write_flags: "--force"
+    read_flags: ""
+    isolate_worktree: true
+    config_home: .cursor
+
+  claude-code:
+    provider: anthropic
+    detect_bin: claude
+    bin: claude
+    # claude -p "<prompt>" --model ID --output-format json [--permission-mode ...]
+    template: "{BIN} -p {PROMPT} {MODEL} --output-format json {WRITE}"
+    model_flag: "--model {MODEL}"
+    write_flags: "--permission-mode acceptEdits"
+    read_flags: "--permission-mode plan"
+    isolate_worktree: true
+    config_home: .claude
+    cost_field: total_cost_usd     # JSON output reports spend per run
+
+  codex:
+    provider: openai
+    detect_bin: codex
+    bin: codex
+    # codex exec --model ID [--full-auto | --sandbox read-only] "<prompt>"
+    template: "{BIN} exec {MODEL} {WRITE} {PROMPT}"
+    model_flag: "--model {MODEL}"
+    write_flags: "--full-auto"
+    read_flags: "--sandbox read-only"
+    isolate_worktree: true
+    config_home: .             # codex reads AGENTS.md at the repo root
+
+  kimi:
+    provider: moonshot
+    detect_bin: kimi
+    bin: kimi
+    # kimi --print --model ID "<prompt>"
+    template: "{BIN} --print {MODEL} {PROMPT}"
+    model_flag: "--model {MODEL}"
+    write_flags: ""
+    read_flags: ""
+    isolate_worktree: true
+    config_home: .
+
+  manual:
+    provider: none
+    detect_bin: ""
+    template: ""                 # print-only fallback (no headless CLI)
+    isolate_worktree: false

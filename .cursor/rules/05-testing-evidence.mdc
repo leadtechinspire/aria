@@ -1,0 +1,13 @@
+---
+description: Automated testing, persona validation and evidence requirements
+globs: **/*.{ts,tsx,js,jsx,py,go,java,kt,cs,rs},**/tests/**,**/test/**
+alwaysApply: false
+---
+# Testing and evidence
+
+- Add or update tests for changed behaviour.
+- Include positive, negative, boundary and permission-denied cases.
+- Run the narrowest relevant tests first, then the applicable regression suite.
+- Preserve commands, exit status and useful output in the task evidence directory.
+- Browser changes require screenshots and console/network evidence for failures.
+- A test that was not executed must be reported as not executed.

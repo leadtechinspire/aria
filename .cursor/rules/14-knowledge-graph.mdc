@@ -1,0 +1,35 @@
+---
+description: Persistent knowledge graph — agent context loading and memory protocol
+globs: .project/knowledge/**/*,.project/tasks/**/*
+alwaysApply: false
+---
+# Knowledge graph and persistent memory
+
+## Before starting any task
+
+Every agent assigned to a task must:
+1. Check for `.project/knowledge/agents/context-briefs/<TASK-ID>-<agent-slug>.md`.
+2. If it exists, read it before reading any other file. It contains pre-loaded, curated context.
+3. If it does not exist, read `.project/knowledge/platform/shared-capabilities.md` and the relevant product file in `.project/knowledge/products/`.
+
+## After completing any task
+
+Every agent must include in its completion report:
+- New facts discovered (API shape changes, undocumented constraints, RBAC edge cases, patterns).
+- Files that were unexpectedly critical (so Mnemo can rank them higher in future briefs).
+- Any learned pattern worth capturing for future agents.
+
+Mnemo (memory-keeper) runs after all agent completion reports are filed and updates the knowledge graph before the next task begins.
+
+## Stale context
+
+If an agent's context brief contradicts what it observes in the repository, it must:
+1. Record the contradiction in its completion report.
+2. Mark the relevant graph node as `confidence: stale` by adding a comment to the context brief.
+3. Mnemo will re-verify and update on the next cycle.
+
+Agents must never silently act on a stale fact. When in doubt, read the source file directly.
+
+## Knowledge graph is not a substitute for reading code
+
+Context briefs point agents to the right files. They do not replace reading those files. The graph contains summaries and pointers — the repository is always the authoritative source for implementation details.

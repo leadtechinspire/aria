@@ -1,0 +1,115 @@
+---
+description: Agent collaboration model — when to consult peers directly vs route through Aria. Cursor-specific file-based protocol.
+globs: "**/*"
+alwaysApply: true
+---
+# Agent collaboration model
+
+## The architecture: hybrid hub-and-spoke
+
+In Cursor, every agent runs as an independent session. There is no real-time message bus. All communication happens through files in the shared repo. The collaboration model reflects this reality.
+
+**Two tiers:**
+
+| Decision type | Route | Who decides |
+|---|---|---|
+| Assignment, scope, gates, agent selection | → Aria | Aria |
+| Product behaviour, cross-product consistency | → Aria + product agent | Aria |
+| Architecture, contract changes, RBAC design | → Aria + architect | Aria |
+| Technical implementation question (how, not what) | → Peer directly | Consulting agent |
+| Design feedback, component choice, token usage | → Peer directly | Consulting agent |
+| "Does this file exist / what does this function do" | → Code graph or read directly | Self |
+
+The rule is simple: **what to build** always goes through Aria. **How to build it** can go peer-to-peer.
+
+---
+
+## Peer consultation — how it works in Cursor
+
+Cursor agents don't share a chat window. Peer consultation happens through a structured file exchange:
+
+### Step 1 — Write a consultation request
+
+The asking agent writes to:
+`.project/tasks/<TASK-ID>/consultations/<asking-agent>-asks-<answering-agent>-<N>.md`
+
+```markdown
+# Consultation: forge → nova — TASK-1001 — 1
+
+**From:** Forge (backend-lead)
+**To:** Nova (frontend-lead)
+**Time:** 2026-06-13T15:30:00Z
+**Urgency:** non-blocking | blocking
+
+## Question
+The API returns filter objects with a `visibility` field set to either `"private"` or `"shared"`.
+Should the frontend render a lock icon for private filters, or use a badge/label?
+The design spec doesn't specify this state.
+
+## Context
+- Relevant contract: .project/tasks/TASK-1001/api-contract.yaml (line 47)
+- I need to know before I write the filter list response shape
+
+## What I need from you
+A one-line decision. I'm not blocked yet — will check back after finishing filter-service.ts.
+```
+
+### Step 2 — Answering agent writes the response
+
+When Nova opens her Cursor session, she reads the consultation file and appends:
+
+```markdown
+## Response from Nova — 2026-06-13T16:05:00Z
+
+Use a lock icon (not a badge). Keep it in the existing `StatusIcon` component family.
+The icon should be `LockIcon` from our design system, 14px, `--color-muted`.
+Private filters should also be visually de-emphasised (opacity .7) in the list.
+
+No API change needed — `visibility: "private" | "shared"` is correct.
+```
+
+### Step 3 — Record in completion report
+
+Both agents reference the consultation in their completion reports:
+```
+Peer consultations: .project/tasks/TASK-1001/consultations/forge-asks-nova-1.md
+```
+
+---
+
+## What still goes through Aria
+
+Never consult a peer directly for:
+- Scope expansion ("can I also fix this bug while I'm here?") → Aria
+- Reassigning work from one agent to another → Aria
+- Approving another agent's output → Independent reviewer, not the peer
+- Changing a frozen contract → Atlas via Aria
+- Adding a new agent to the squad → Aria
+- Resolving a conflict between two agents' outputs → Atlas via Aria
+
+---
+
+## Planning sessions (Cursor-specific)
+
+For complex tasks, Aria can run a **planning session** before implementation:
+
+1. Aria writes a `planning-brief.md` to `.project/tasks/<TASK-ID>/` with open questions for each architect/product agent.
+2. Each architect writes their answers in a `planning-response-<agent>.md` file.
+3. Aria reads all responses and writes the final `orchestration-plan.md`.
+4. This replaces synchronous meetings — it's async, file-based, and leaves a full audit trail.
+
+Planning sessions are required when:
+- The task spans 3+ agents
+- There is architectural ambiguity
+- The security risk is high or critical
+- Any `human_decisions_required` field in the task packet is non-empty
+
+---
+
+## Collaboration anti-patterns — never do these
+
+- **Invisible decisions** — consulting a peer but not recording it. Every consultation leaves a file.
+- **Scope creep via consultation** — asking a peer "can you fix X while you're at it?" Scope changes go through Aria.
+- **Round-robin delegation** — agent A asks B who asks C who asks A. If you need more than one hop, escalate to Aria.
+- **Approval by consultation** — asking a peer "does this look right?" is not a quality gate. QA and security review are independent.
+- **Blocking on a non-blocking question** — mark urgency correctly. If the consultation is non-blocking, keep working and check later.

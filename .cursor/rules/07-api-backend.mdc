@@ -1,0 +1,14 @@
+---
+description: Backend service, API, event and job-engineering conventions
+globs: **/api/**,**/server/**,**/backend/**,**/services/**,**/*.{go,py,java,kt,cs,rs}
+alwaysApply: false
+---
+# Backend and API
+
+- Discover existing error, validation, transaction, logging and API-version conventions first.
+- Validate input at trust boundaries.
+- Make retries and webhook/job processing idempotent.
+- Enforce tenant and authorization context in every data access path.
+- Define timeouts, cancellation, retry and failure behaviour for external calls.
+- Emit observable, correlation-friendly events without secrets.
+- Preserve backward compatibility or provide an explicit migration plan.

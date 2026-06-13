@@ -1,0 +1,10 @@
+---
+description: Technical SEO, content clarity, accessibility and analytics for public pages
+globs: **/website/**,**/marketing/**,**/public/**,**/*seo*,**/*sitemap*,**/*robots*
+alwaysApply: false
+---
+# Public website and SEO
+
+Every public page requires meaningful crawlable content, a unique title and description, canonical URL, one clear H1, structured data where appropriate, internal links, sitemap inclusion, accessible media, mobile validation, analytics and conversion tracking.
+
+Do not create thin programmatic pages. Product pages must clearly state audience, problem, capabilities, differentiators, proof and next action.

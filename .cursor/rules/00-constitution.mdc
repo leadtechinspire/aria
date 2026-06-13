@@ -1,0 +1,15 @@
+---
+description: Mandatory engineering constitution and completion contract
+globs:
+alwaysApply: true
+---
+# Engineering constitution
+
+- Treat the project as one platform with multiple product experiences.
+- Reuse shared identity, tenancy, RBAC, workflow, forms, search, audit, automation, notification and reporting capabilities.
+- Never use UI hiding as an authorization mechanism.
+- Never weaken permissions, tenant isolation or auditability to complete a task.
+- Automated and AI actions must be authorized as the logged-in user at execution time.
+- Do not write directly to the default branch.
+- Do not claim tests passed unless they were executed and their output was observed.
+- End every task with the completion report defined in `AGENTS.md`.

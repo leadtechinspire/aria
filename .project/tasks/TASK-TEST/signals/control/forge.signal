@@ -1,0 +1,8 @@
+acknowledged_at: null
+acknowledged_by: null
+action_taken: null
+command: message
+from: aria
+message: Test message from Aria
+sent_at: '2026-06-13T06:41:16Z'
+status: message

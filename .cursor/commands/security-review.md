@@ -1,0 +1,1 @@
+Use the security-review and RBAC-review skills on the integrated change for `<TASK-ID>`. Review actual diffs, contracts and test evidence. Write `.project/tasks/<TASK-ID>/security-review.md`. Do not modify production code.

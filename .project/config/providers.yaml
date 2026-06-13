@@ -1,0 +1,74 @@
+version: 1
+# ─────────────────────────────────────────────────────────────────────────────
+# Provider model catalog — what models exist, per provider, and what each can do.
+#
+# The orchestrator picks, for each role, the CHEAPEST model whose `tiers` include
+# the role's required capability tier. That is how the fleet saves tokens: small
+# models do small jobs, flagships are reserved for deep reasoning.
+#
+# Capability tiers (lowest -> highest demand):
+#   utility  - trivial edits, codegen, unit tests
+#   fast     - high-volume / bulk exploration / cheap iteration
+#   research - web/market research, long-context reading
+#   balanced - general product, docs, routine design/frontend
+#   qa       - QA + multimodal + accessibility analysis
+#   code     - backend/code-heavy implementation
+#   deep     - hardest reasoning: orchestration, architecture, security, high risk
+#
+# cost_rank is RELATIVE within a provider (1 = cheapest). Selection minimises it.
+# `id` is the exact model string passed to that runtime's CLI. VERIFY/UPDATE these
+# for your accounts — model names and availability change. Override any choice via
+# env: MODEL_<PROVIDER>_<TIER>  (e.g. MODEL_ANTHROPIC_DEEP=claude-opus-4-9).
+# ─────────────────────────────────────────────────────────────────────────────
+
+providers:
+
+  anthropic:                       # used by the claude-code runtime
+    api_key_env: ANTHROPIC_API_KEY
+    models:
+      - id: claude-haiku-4-5
+        cost_rank: 1
+        tiers: [utility, fast, balanced, research]
+      - id: claude-sonnet-4-6
+        cost_rank: 3
+        tiers: [balanced, code, research, qa]
+      - id: claude-opus-4-8
+        cost_rank: 5
+        tiers: [deep, balanced, code, qa]
+
+  openai:                          # used by the codex runtime
+    api_key_env: OPENAI_API_KEY
+    models:
+      - id: gpt-5-mini
+        cost_rank: 1
+        tiers: [utility, fast, balanced, research]
+      - id: gpt-5.3-codex
+        cost_rank: 3
+        tiers: [code, balanced]
+      - id: gpt-5.4
+        cost_rank: 5
+        tiers: [deep, balanced, code, qa]
+
+  google:                          # used by gemini-backed runtimes/tools
+    api_key_env: GEMINI_API_KEY
+    models:
+      - id: gemini-2.5-flash
+        cost_rank: 1
+        tiers: [utility, fast, research, balanced]
+      - id: gemini-2.5-pro
+        cost_rank: 4
+        tiers: [deep, qa, balanced, code]
+
+  moonshot:                        # used by the kimi runtime
+    api_key_env: MOONSHOT_API_KEY
+    models:
+      - id: kimi-for-coding        # Kimi K2.6 coding profile
+        cost_rank: 2
+        tiers: [code, balanced, deep]
+      - id: kimi-k2.6
+        cost_rank: 2
+        tiers: [balanced, research, fast, utility]
+
+  # The cursor runtime does NOT use this catalog: Cursor exposes its own model
+  # ids, so cursor resolves models through .project/config/model-routing.yaml
+  # (cursor_model_id / CURSOR_MODEL_ID_* env). See select_model.py.

@@ -1,0 +1,42 @@
+---
+description: Task decomposition, agent delegation, handoffs, approval gates and escalation protocol
+globs: .project/tasks/**/*
+alwaysApply: false
+---
+# Orchestration
+
+Before implementation:
+1. Read the task packet.
+2. Identify affected products and shared platform capabilities.
+3. Determine risk level and mandatory reviewers.
+4. Assemble the minimum viable squad.
+5. Create a dependency graph and assign one accountable owner per node.
+6. Freeze contracts before parallel frontend/backend work.
+
+The orchestrator (Aria) coordinates work but does not modify production code. Every handoff must state inputs, outputs, acceptance criteria, evidence and next owner.
+
+## Escalation protocol
+
+When an agent is blocked, produces a conflict or exceeds its retry limit it must:
+
+1. Stop immediately — do not retry the same approach a fourth time.
+2. Write `.project/tasks/<TASK-ID>/escalation.md` using `.project/templates/escalation.md`.
+3. Record: what was attempted, exact failure, evidence paths, blocked output, downstream impact, decision required from, and proposed options.
+4. Set its completion status to `blocked`.
+
+Aria checks for `escalation.md` files at the start of each orchestration cycle. On receiving one:
+
+- If resolvable by another agent: assign that agent and update the dependency graph.
+- If a human decision is required: activate Sage (human-liaison) to produce `human-approval-request.md`.
+- If the entire task must pause: set task status to `blocked` and notify the human owner.
+
+Escalation SLA: Aria must acknowledge an escalation within the same session it is created. Unacknowledged escalations after one session are automatically surfaced to the human owner by Sage.
+
+## Conflict resolution
+
+If two agents produce incompatible outputs (e.g. frontend contract vs backend contract):
+1. Neither agent proceeds.
+2. Both write escalation reports describing the incompatibility.
+3. Atlas (chief-solution-architect) or the relevant domain architect arbitrates.
+4. Arbiter decision is written to `.project/tasks/<TASK-ID>/conflict-resolution.md`.
+5. Both agents resume from the resolved contract.

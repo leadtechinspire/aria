@@ -1,0 +1,13 @@
+---
+description: Database schema, data migration, indexing and rollback requirements
+globs: **/migrations/**,**/schema/**,**/*migration*,**/*.sql
+alwaysApply: false
+---
+# Database migrations
+
+- State tenant impact, lock risk, expected duration and rollback or recovery strategy.
+- Prefer expand-migrate-contract for incompatible changes.
+- Make data backfills resumable, observable and idempotent.
+- Add indexes based on measured query paths and consider write amplification.
+- Test with representative data volume.
+- Do not combine irreversible destructive changes with unrelated feature work.

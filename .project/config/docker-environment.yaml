@@ -1,0 +1,107 @@
+version: 1
+# ── Docker environment configuration for the agent system ──────────────────
+# The project runs in Docker containers. This file documents environment variables
+# that configure agent behaviour per environment without editing YAML files.
+#
+# Usage in docker-compose.yml:
+#   environment:
+#     - PROJECT_ENV=staging
+#     - CURSOR_MODEL_ID_OPUS=claude-opus-4-8
+#     - ...
+#
+# Usage in Dockerfile:
+#   ENV PROJECT_ENV=production
+#
+# Run scripts/setup_model_routing.sh to populate model IDs interactively.
+
+environments:
+  local:
+    description: Developer machine (outside Docker)
+    project_env: local
+    log_level: debug
+    agent_worktree_base: .git/worktrees
+
+  dev:
+    description: Docker dev container (docker-compose up)
+    project_env: dev
+    log_level: debug
+    agent_worktree_base: /app/.git/worktrees
+
+  staging:
+    description: Staging container (CI/CD preview)
+    project_env: staging
+    log_level: info
+    agent_worktree_base: /app/.git/worktrees
+
+  production:
+    description: Production container
+    project_env: production
+    log_level: warn
+    agent_worktree_base: /app/.git/worktrees
+
+# ── Model ID env-var overrides ────────────────────────────────────────────────
+# Set these in docker-compose.yml or as container env vars to override
+# the cursor_model_id values in model-routing.yaml at runtime.
+model_id_env_vars:
+  CURSOR_MODEL_ID_OPUS:            # overrides models.opus.cursor_model_id
+  CURSOR_MODEL_ID_SONNET:          # overrides models.sonnet.cursor_model_id
+  CURSOR_MODEL_ID_GPT_BACKEND:     # overrides models.gpt_backend.cursor_model_id
+  CURSOR_MODEL_ID_GPT_UTILITY:     # overrides models.gpt_utility.cursor_model_id
+  CURSOR_MODEL_ID_GEMINI_QA:       # overrides models.gemini_qa.cursor_model_id
+  CURSOR_MODEL_ID_GEMINI_BULK:     # overrides models.gemini_bulk.cursor_model_id
+  CURSOR_MODEL_ID_GEMINI_RESEARCH: # overrides models.gemini_research.cursor_model_id
+  CURSOR_MODEL_ID_COMPOSER:        # overrides models.composer.cursor_model_id
+
+# ── Agent-specific container guidance ────────────────────────────────────────
+# Each write-capable agent runs in its own git worktree. In Docker:
+# - Mount the repository at /app with write access.
+# - The worktree base is /app/.git/worktrees/<TASK-ID>-<agent-name>/
+# - Use scripts/create_agent_worktree.sh inside the container.
+# - Agents must not share a container for the same worktree.
+#
+# Read-only agents (architects, QA, security, release):
+# - Can share a read-only volume mount of the repository.
+# - Do not require an isolated worktree.
+#
+# Anchor (infrastructure-sre) notes:
+# - Needs Docker socket access to inspect running containers: /var/run/docker.sock
+# - Only grant in non-production environments. Use read-only mount if possible.
+# - Health checks: GET /healthz on all service containers.
+# - Log aggregation: assumes stdout/stderr → container logging driver.
+#
+# Shift (database-migration-engineer) notes:
+# - Needs DATABASE_URL or POSTGRES_* env vars.
+# - Never run migrations against production from an agent container.
+# - Use a shadow database (DATABASE_SHADOW_URL) for migration testing.
+
+anchor_docker_notes:
+  required_env:
+    - PROJECT_ENV
+    - DOCKER_HOST
+  optional_mounts:
+    - /var/run/docker.sock:/var/run/docker.sock:ro  # read-only preferred
+  health_check_paths:
+    - /healthz
+    - /readyz
+  log_driver: json-file
+
+shift_docker_notes:
+  required_env:
+    - DATABASE_URL
+    - DATABASE_SHADOW_URL
+  prohibited_env:
+    - DATABASE_URL must never point to production when PROJECT_ENV != production
+  pre_migration_checks:
+    - pg_dump or equivalent snapshot before destructive migrations
+    - Dry-run flag: MIGRATION_DRY_RUN=true
+
+# ── Container health and observability ────────────────────────────────────────
+observability:
+  metrics_port: 9090          # Prometheus scrape port
+  trace_exporter: otlp        # OpenTelemetry OTLP
+  trace_endpoint: http://otel-collector:4317
+  log_format: json
+  required_labels:
+    - project.service
+    - project.version
+    - project.env

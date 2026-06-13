@@ -1,0 +1,33 @@
+version: 1
+# ── Knowledge Graph Index ───────────────────────────────────────────────
+# Maintained by Mnemo (memory-keeper). Do not edit manually unless correcting
+# a factual error — all updates should flow through Mnemo after task completion.
+#
+# Confidence levels:
+#   verified  — drawn from a completed agent report or frozen contract
+#   inferred  — Mnemo's interpretation; must be validated before acting on it
+#   stale     — known to be outdated; do not rely on without re-verification
+
+meta:
+  last_updated: 2026-06-13
+  maintained_by: memory-keeper (Mnemo)
+  node_count: 0
+  task_summaries_count: 0
+
+nodes: []
+# Example node shape:
+# - id: platform.rbac.permission-inheritance
+#   type: fact | decision | contract | pattern | pitfall | constraint
+#   summary: "One-sentence description"
+#   source: .project/knowledge/platform/rbac-model.md
+#   last_updated: 2026-06-13
+#   updated_by: Mnemo
+#   derived_from_tasks: []
+#   confidence: verified
+#   tags: [rbac, platform, security]
+
+edges: []
+# Example edge shape:
+# - from: platform.rbac.permission-inheritance
+#   to: platform.rbac.tenant-isolation
+#   relationship: depends_on | contradicts | extends | supersedes

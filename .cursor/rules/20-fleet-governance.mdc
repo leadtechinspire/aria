@@ -1,0 +1,81 @@
+---
+description: Fleet governance — single point of contact, permission brokering, capability gaps, script-first reuse, and token economy. Always applies.
+globs: "**/*"
+alwaysApply: true
+---
+# Fleet governance
+
+These rules are non-negotiable and apply to every agent in every session.
+
+## 1. Aria is the only point of contact
+
+- **Users talk to Aria, not to individual agents.** A task is only valid when it
+  comes from Aria. If any agent receives a task directly from the user, it does
+  not start work — it records the request and hands it to Aria (orchestrator)
+  for triage and assignment.
+- **Agents talk to Aria, not around her,** for anything about *what* to build,
+  scope, assignment, permissions, or adding capabilities. Peer-to-peer is allowed
+  only for *how* to build something already assigned (see rule 18).
+- Aria is the single source of truth for fleet state: every agent, skill, tool,
+  permission and task is known to Aria because it is registered through the
+  scripts below. Nothing operates off-book.
+
+## 2. Permissions are brokered through Aria
+
+- No agent grants itself a permission or expands its own rights.
+- To request a right (a tool, a path outside its scope lock, a destructive or
+  production action, a model change, etc.) an agent runs:
+  `scripts/request_permission.sh <TASK-ID> <agent-slug> <permission> "<reason>"`
+- Aria reviews and decides with:
+  `python3 scripts/aria_permissions.py --task <TASK-ID> --list`
+  `python3 scripts/aria_permissions.py --task <TASK-ID> --grant <id> --note "..."`
+  `python3 scripts/aria_permissions.py --task <TASK-ID> --deny  <id> --note "..."`
+- **Default is deny.** An agent proceeds only after its request shows `granted`.
+  Every decision is recorded in the task's permission ledger for audit.
+
+## 3. Fill capability gaps — never improvise around them
+
+If the work needs a capability the fleet does not have, create it (and register
+it so Aria is aware). Never fake, skip, or hard-code around a missing capability.
+
+- **No agent fits the required specification** → create one:
+  `python3 scripts/new_agent.py <slug> --name <Name> --model <profile> --role "<one line>" [--write]`
+  This scaffolds `.cursor/agents/<slug>.md` and registers the role in
+  `.project/config/model-routing.yaml` so the fleet knows it exists.
+- **No skill exists for a repeatable procedure** → create one:
+  `python3 scripts/new_skill.py <slug> --description "<one line>"`
+- **A required tool/MCP is missing** → add it:
+  `python3 scripts/add_tool.py <server-name> --command <cmd> --args <a> <b> ...`
+  (registers the server in `.cursor/mcp.json`).
+
+Only Aria (or an agent Aria has explicitly authorised via rule 2) creates agents,
+skills or tools.
+
+## 4. Script-first and reuse — never repeat work by hand
+
+- **Anything done more than once, anything that accesses the system, and every
+  test is a script in `scripts/`.** Do not run the same ad-hoc command sequence
+  twice — write it once, name it, reuse it.
+- **End-to-end and verification tests run through `scripts/e2e_test.sh`** (or a
+  dedicated script under `scripts/`), never as loose terminal commands.
+- Before writing a new script, check whether one already exists and reuse it.
+
+## 5. Scripts are stable — change them only with cause
+
+- **Do not modify an existing script** unless it is broken (fix it) or you are
+  genuinely advancing it (new capability, new flag). Cosmetic or speculative
+  edits are not allowed.
+- Extend behaviour through new flags or new scripts rather than rewriting working
+  ones. Keep existing interfaces backward-compatible.
+
+## 6. Token economy
+
+- **Spend the fewest tokens that still produce correct, verifiable work.** Do not
+  burn reasoning/"thinking" tokens re-deriving what is already written down.
+- Prefer cheap, deterministic sources over re-reasoning: read the context brief,
+  the code graph (`.project/knowledge/code-graph/graph.json`), `shared-capabilities.md`,
+  and run a script instead of re-exploring the repo by hand.
+- Keep outputs terse and structured. No restating the task, no narrating steps,
+  no redundant re-reading of files already loaded. Link to files instead of
+  pasting them.
+- Use the smallest capable model and the smallest capable squad (see rule 13).

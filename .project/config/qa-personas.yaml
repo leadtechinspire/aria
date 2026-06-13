@@ -1,0 +1,35 @@
+version: 1
+personas:
+  - anonymous_user
+  - portal_customer
+  - standard_user
+  - project_member
+  - project_administrator
+  - product_administrator
+  - service_agent
+  - service_manager
+  - asset_manager
+  - discovery_contributor
+  - discovery_creator
+  - finance_requester
+  - finance_approver
+  - vendor_manager
+  - on_call_responder
+  - security_auditor
+  - organization_administrator
+  - external_collaborator
+  - read_only_executive
+  - super_administrator
+
+mandatory_dimensions:
+  - navigation_visibility
+  - direct_url_access
+  - api_authorization
+  - field_visibility
+  - search_results
+  - attachment_access
+  - export_access
+  - bulk_actions
+  - cross_product_access
+  - cross_tenant_isolation
+  - ai_automation_action_authorization

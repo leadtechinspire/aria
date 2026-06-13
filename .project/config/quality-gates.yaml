@@ -1,0 +1,36 @@
+version: 1
+lifecycle:
+  - new
+  - triaged
+  - product_specification
+  - architecture_review
+  - ready_for_build
+  - implementation
+  - integration
+  - qa
+  - security
+  - documentation_and_seo
+  - release_ready
+  - human_approval
+  - deployed
+  - post_deployment_monitoring
+  - done
+
+gates:
+  product:
+    required: [problem_statement, personas, acceptance_criteria, permission_matrix, affected_products, success_metrics]
+  architecture:
+    trigger_if: [shared_schema, public_api, event_contract, rbac, tenancy, workflow_engine, shared_ui, external_integration]
+    required: [adr, boundaries, api_contract, failure_modes, migration_impact, observability_plan]
+  build:
+    required: [isolated_worktree, frozen_api_contract, tests_written_or_updated, no_default_branch_writes]
+  qa:
+    required: [automated_tests, persona_tests, browser_evidence, accessibility_check, regression_result]
+  security:
+    trigger_if: [auth, rbac, tenancy, finance, export, destructive_action, remote_device_action, ai_automation_tooling, external_sharing]
+    required: [threat_review, authorization_review, findings_disposition]
+  documentation_and_seo:
+    required: [user_docs, admin_docs, api_docs_if_applicable, release_notes]
+    public_page_required: [crawlability, metadata, canonical, structured_data, accessibility, analytics, performance]
+  release:
+    required: [all_gates_passed, rollback_plan, migration_validation, monitoring, human_approval_when_required]

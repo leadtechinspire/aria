@@ -1,0 +1,778 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Agent Command Centre</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
+<style>
+:root {
+  --bg:        #070b14;
+  --surface:   #0d1425;
+  --surface2:  #131d33;
+  --border:    #1e2d4a;
+  --border2:   #253550;
+  --text:      #e2e8f0;
+  --muted:     #64748b;
+  --accent:    #6366f1;
+  --accent2:   #818cf8;
+  --green:     #10b981;
+  --yellow:    #f59e0b;
+  --red:       #ef4444;
+  --blue:      #3b82f6;
+  --fast:      150ms;
+  --base:      300ms;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { background: var(--bg); color: var(--text); font-family: 'Inter', system-ui, sans-serif; font-size: 13px; height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
+
+/* ── Top bar ── */
+#topbar { display: flex; align-items: center; gap: 16px; padding: 10px 20px; background: var(--surface); border-bottom: 1px solid var(--border); flex-shrink: 0; }
+#topbar .logo { font-size: 15px; font-weight: 700; letter-spacing: -.3px; color: var(--text); }
+#topbar .logo span { color: var(--accent); }
+#status-pill { display: flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 99px; background: var(--surface2); border: 1px solid var(--border2); font-size: 11px; color: var(--muted); }
+#status-pill .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--green); animation: pulse 2s infinite; }
+@keyframes pulse { 0%,100%{opacity:1;} 50%{opacity:.4;} }
+#refresh-countdown { margin-left: auto; font-size: 11px; color: var(--muted); }
+#metrics-bar { display: flex; gap: 20px; margin-left: auto; }
+.metric-chip { font-size: 11px; color: var(--muted); }
+.metric-chip strong { color: var(--text); }
+
+/* ── Tabs ── */
+#tabs { display: flex; gap: 2px; padding: 8px 20px 0; background: var(--surface); border-bottom: 1px solid var(--border); flex-shrink: 0; }
+.tab { padding: 7px 16px; border-radius: 6px 6px 0 0; cursor: pointer; font-size: 12px; color: var(--muted); border: 1px solid transparent; border-bottom: none; transition: all var(--fast); user-select: none; }
+.tab:hover { color: var(--text); background: var(--surface2); }
+.tab.active { color: var(--text); background: var(--bg); border-color: var(--border); font-weight: 500; }
+
+/* ── Main content ── */
+#content { flex: 1; overflow: hidden; }
+.panel { display: none; height: 100%; }
+.panel.active { display: flex; }
+
+/* ═══════════════════════════════════════════
+   TAB 1 — ORCHESTRATION
+═══════════════════════════════════════════ */
+#panel-orchestration { flex-direction: column; overflow: hidden; }
+#orch-top { display: grid; grid-template-columns: 1fr 320px; gap: 0; height: 100%; overflow: hidden; }
+
+/* Agent hub canvas */
+#hub-canvas { position: relative; overflow: hidden; background: var(--bg); }
+#hub-svg { width: 100%; height: 100%; }
+
+/* Agent cards sidebar */
+#agent-sidebar { background: var(--surface); border-left: 1px solid var(--border); overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+#agent-sidebar h3 { font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .6px; padding: 4px 0 8px; }
+.agent-card { background: var(--surface2); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; cursor: default; transition: border-color var(--fast); }
+.agent-card:hover { border-color: var(--border2); }
+.agent-card.running { border-color: var(--accent); }
+.agent-card.blocked { border-color: var(--red); }
+.agent-card.completed { border-color: var(--green); opacity: .7; }
+.agent-card-header { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+.agent-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+.agent-dot.idle     { background: var(--muted); }
+.agent-dot.running  { background: var(--accent); animation: pulse 1.5s infinite; }
+.agent-dot.blocked  { background: var(--red); }
+.agent-dot.completed{ background: var(--green); }
+.agent-name { font-weight: 600; font-size: 12px; }
+.agent-role { font-size: 10px; color: var(--muted); margin-left: auto; }
+.agent-meta { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; }
+.agent-meta-item { font-size: 10px; color: var(--muted); }
+.agent-meta-item strong { color: var(--text); }
+.agent-action { font-size: 10px; color: var(--accent2); margin-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* Task strip at bottom */
+#task-strip { background: var(--surface); border-top: 1px solid var(--border); padding: 8px 16px; display: flex; gap: 10px; flex-shrink: 0; overflow-x: auto; }
+.task-chip { display: flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 6px; background: var(--surface2); border: 1px solid var(--border); white-space: nowrap; font-size: 11px; }
+.task-chip .risk-dot { width: 6px; height: 6px; border-radius: 50%; }
+.risk-low    { background: var(--green); }
+.risk-medium { background: var(--yellow); }
+.risk-high   { background: var(--red); }
+.risk-critical { background: #dc2626; animation: pulse 1s infinite; }
+
+/* ═══════════════════════════════════════════
+   TAB 2 — MEMORY
+═══════════════════════════════════════════ */
+#panel-memory { display: grid; grid-template-columns: 260px 1fr; overflow: hidden; }
+#memory-nav { background: var(--surface); border-right: 1px solid var(--border); overflow-y: auto; padding: 12px; }
+#memory-nav h3 { font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .6px; padding: 4px 0 10px; }
+.memory-nav-section { margin-bottom: 16px; }
+.memory-nav-section h4 { font-size: 10px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .5px; margin-bottom: 6px; padding: 0 4px; }
+.memory-nav-item { padding: 5px 8px; border-radius: 5px; cursor: pointer; color: var(--muted); font-size: 11px; transition: all var(--fast); }
+.memory-nav-item:hover { background: var(--surface2); color: var(--text); }
+.memory-nav-item.active { background: var(--accent); color: white; }
+#memory-content { overflow-y: auto; padding: 20px 24px; }
+#memory-content h2 { font-size: 16px; font-weight: 600; margin-bottom: 16px; }
+.memory-card { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 14px 16px; margin-bottom: 10px; }
+.memory-card h4 { font-size: 12px; font-weight: 600; margin-bottom: 6px; color: var(--accent2); }
+.memory-card p { font-size: 11px; color: var(--muted); line-height: 1.6; }
+.memory-tag { display: inline-block; padding: 2px 7px; border-radius: 4px; background: var(--surface2); border: 1px solid var(--border2); font-size: 10px; color: var(--muted); margin: 2px; }
+.decision-item { border-left: 3px solid var(--accent); padding-left: 12px; margin-bottom: 12px; }
+.decision-item .q { font-size: 11px; color: var(--text); font-weight: 500; margin-bottom: 3px; }
+.decision-item .a { font-size: 11px; color: var(--muted); }
+.decision-item .meta { font-size: 10px; color: var(--muted); margin-top: 4px; }
+.stats-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 20px; }
+.stat-box { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 12px 14px; text-align: center; }
+.stat-box .val { font-size: 24px; font-weight: 700; color: var(--accent); }
+.stat-box .lbl { font-size: 10px; color: var(--muted); margin-top: 2px; }
+
+/* ═══════════════════════════════════════════
+   TAB 3 — CODE GRAPH
+═══════════════════════════════════════════ */
+#panel-graph { flex-direction: column; overflow: hidden; }
+#graph-toolbar { display: flex; align-items: center; gap: 12px; padding: 8px 16px; background: var(--surface); border-bottom: 1px solid var(--border); flex-shrink: 0; flex-wrap: wrap; }
+#graph-search { background: var(--surface2); border: 1px solid var(--border2); color: var(--text); padding: 5px 10px; border-radius: 6px; font-size: 12px; width: 220px; outline: none; }
+#graph-search:focus { border-color: var(--accent); }
+.filter-btn { padding: 4px 10px; border-radius: 5px; border: 1px solid var(--border2); background: var(--surface2); color: var(--muted); font-size: 11px; cursor: pointer; transition: all var(--fast); }
+.filter-btn:hover { color: var(--text); }
+.filter-btn.active { background: var(--accent); border-color: var(--accent); color: white; }
+#graph-stats { margin-left: auto; display: flex; gap: 14px; }
+.graph-stat { font-size: 11px; color: var(--muted); }
+.graph-stat strong { color: var(--text); }
+#graph-legend { display: flex; gap: 12px; margin-left: auto; align-items: center; }
+.legend-item { display: flex; align-items: center; gap: 5px; font-size: 10px; color: var(--muted); }
+.legend-dot { width: 8px; height: 8px; border-radius: 50%; }
+#graph-area { flex: 1; position: relative; overflow: hidden; }
+#graph-svg { width: 100%; height: 100%; }
+#graph-status { position: absolute; top: 50%; left: 50%; transform: translate(-50%,-50%); text-align: center; color: var(--muted); pointer-events: none; }
+#graph-status h3 { font-size: 14px; margin-bottom: 8px; }
+#graph-status p { font-size: 12px; font-family: monospace; }
+#graph-tooltip { position: fixed; background: var(--surface); border: 1px solid var(--border2); border-radius: 8px; padding: 8px 12px; font-size: 11px; pointer-events: none; z-index: 100; display: none; max-width: 280px; box-shadow: 0 4px 24px rgba(0,0,0,.5); }
+#graph-tooltip .tt-type { font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: .5px; margin-bottom: 3px; }
+#graph-tooltip .tt-name { font-weight: 600; color: var(--text); margin-bottom: 4px; }
+#graph-tooltip .tt-detail { color: var(--muted); line-height: 1.5; }
+
+/* ── Scrollbars ── */
+::-webkit-scrollbar { width: 5px; height: 5px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 3px; }
+
+/* ── Empty / loading states ── */
+.empty { text-align: center; padding: 40px; color: var(--muted); }
+.empty p { margin-top: 8px; font-size: 11px; }
+</style>
+</head>
+<body>
+
+<!-- TOP BAR -->
+<div id="topbar">
+  <div class="logo">Op<span>sis</span> · Command Centre</div>
+  <div id="status-pill"><div class="dot"></div><span id="conn-status">Connecting…</span></div>
+  <div id="metrics-bar">
+    <div class="metric-chip">Active agents: <strong id="m-agents">0</strong></div>
+    <div class="metric-chip">Tasks in flight: <strong id="m-tasks">0</strong></div>
+    <div class="metric-chip">Tokens: <strong id="m-tokens">0</strong></div>
+    <div class="metric-chip">Graph nodes: <strong id="m-nodes">0</strong></div>
+  </div>
+  <div id="refresh-countdown">Refresh in <strong id="countdown">10</strong>s</div>
+</div>
+
+<!-- TABS -->
+<div id="tabs">
+  <div class="tab active" data-tab="orchestration">⬡ Orchestration</div>
+  <div class="tab" data-tab="memory">◈ Memory</div>
+  <div class="tab" data-tab="graph">⬡ Code Graph</div>
+</div>
+
+<!-- CONTENT -->
+<div id="content">
+
+  <!-- TAB 1: ORCHESTRATION -->
+  <div id="panel-orchestration" class="panel active">
+    <div id="orch-top">
+      <div id="hub-canvas">
+        <svg id="hub-svg"></svg>
+      </div>
+      <div id="agent-sidebar">
+        <h3>Agents</h3>
+        <div id="agent-list"></div>
+      </div>
+    </div>
+    <div id="task-strip" title="Active tasks"></div>
+  </div>
+
+  <!-- TAB 2: MEMORY -->
+  <div id="panel-memory" class="panel">
+    <div id="memory-nav">
+      <h3>Knowledge</h3>
+      <div class="memory-nav-section">
+        <h4>Overview</h4>
+        <div class="memory-nav-item active" data-view="overview">Overview</div>
+        <div class="memory-nav-item" data-view="decisions">Decisions</div>
+        <div class="memory-nav-item" data-view="patterns">Patterns</div>
+      </div>
+      <div class="memory-nav-section">
+        <h4>Products</h4>
+        <div id="product-nav-items"></div>
+      </div>
+    </div>
+    <div id="memory-content">
+      <div id="memory-view-content"></div>
+    </div>
+  </div>
+
+  <!-- TAB 3: CODE GRAPH -->
+  <div id="panel-graph" class="panel">
+    <div id="graph-toolbar">
+      <input id="graph-search" type="text" placeholder="Search files, functions, APIs…">
+      <div class="filter-btn active" data-type="all">All</div>
+      <div class="filter-btn" data-type="file">Files</div>
+      <div class="filter-btn" data-type="function">Functions</div>
+      <div class="filter-btn" data-type="api_route">API Routes</div>
+      <div class="filter-btn" data-type="api_call">API Calls</div>
+      <div class="filter-btn" data-type="component">Components</div>
+      <div id="graph-stats">
+        <div class="graph-stat">Nodes: <strong id="gs-nodes">0</strong></div>
+        <div class="graph-stat">Edges: <strong id="gs-edges">0</strong></div>
+        <div class="graph-stat">Files: <strong id="gs-files">0</strong></div>
+        <div class="graph-stat">APIs: <strong id="gs-apis">0</strong></div>
+      </div>
+      <div id="graph-legend">
+        <div class="legend-item"><div class="legend-dot" style="background:#3b82f6"></div>File</div>
+        <div class="legend-item"><div class="legend-dot" style="background:#10b981"></div>Function</div>
+        <div class="legend-item"><div class="legend-dot" style="background:#f59e0b"></div>API Route</div>
+        <div class="legend-item"><div class="legend-dot" style="background:#ef4444"></div>API Call</div>
+        <div class="legend-item"><div class="legend-dot" style="background:#8b5cf6"></div>Component</div>
+        <div class="legend-item"><div class="legend-dot" style="background:#0891b2"></div>Class</div>
+      </div>
+    </div>
+    <div id="graph-area">
+      <svg id="graph-svg"></svg>
+      <div id="graph-status">
+        <h3>Building graph…</h3>
+        <p>python3 scripts/build_code_graph.py</p>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<div id="graph-tooltip">
+  <div class="tt-type" id="tt-type"></div>
+  <div class="tt-name" id="tt-name"></div>
+  <div class="tt-detail" id="tt-detail"></div>
+</div>
+
+<script>
+// ═══════════════════════════════════════════════════════
+// CONFIG
+// ═══════════════════════════════════════════════════════
+const API = 'http://localhost:7432';
+const REFRESH_MS = 10000;
+
+// ═══════════════════════════════════════════════════════
+// STATE
+// ═══════════════════════════════════════════════════════
+let countdown = 10;
+let refreshTimer = null;
+let countdownTimer = null;
+let graphData = null;
+let activeFilter = 'all';
+let graphSimulation = null;
+let activeTab = 'orchestration';
+let hubSvgInitialized = false;
+
+// ═══════════════════════════════════════════════════════
+// TABS
+// ═══════════════════════════════════════════════════════
+document.querySelectorAll('.tab').forEach(tab => {
+  tab.addEventListener('click', () => {
+    document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+    document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+    tab.classList.add('active');
+    const panelId = 'panel-' + tab.dataset.tab;
+    document.getElementById(panelId).classList.add('active');
+    activeTab = tab.dataset.tab;
+    if (activeTab === 'graph' && graphData) renderGraph(graphData);
+  });
+});
+
+// ═══════════════════════════════════════════════════════
+// FETCH HELPERS
+// ═══════════════════════════════════════════════════════
+async function apiFetch(path) {
+  try {
+    const r = await fetch(API + path, { signal: AbortSignal.timeout(5000) });
+    return r.ok ? r.json() : null;
+  } catch { return null; }
+}
+
+function setStatus(connected) {
+  const s = document.getElementById('conn-status');
+  const d = document.querySelector('#status-pill .dot');
+  s.textContent = connected ? 'Live' : 'Offline — start dashboard_api.py';
+  d.style.background = connected ? 'var(--green)' : 'var(--red)';
+}
+
+// ═══════════════════════════════════════════════════════
+// REFRESH CYCLE
+// ═══════════════════════════════════════════════════════
+async function refresh() {
+  countdown = 10;
+  const [agents, tasks, metrics, memory, codeGraph] = await Promise.all([
+    apiFetch('/api/agents'),
+    apiFetch('/api/tasks'),
+    apiFetch('/api/metrics'),
+    apiFetch('/api/memory'),
+    apiFetch('/api/code-graph'),
+  ]);
+
+  const connected = !!metrics;
+  setStatus(connected);
+
+  if (metrics) updateMetricsBar(metrics);
+  if (agents) updateOrchestration(agents, tasks || []);
+  if (tasks) updateTaskStrip(tasks);
+  if (memory) updateMemory(memory);
+  if (codeGraph) {
+    graphData = codeGraph;
+    if (activeTab === 'graph') renderGraph(codeGraph);
+    const meta = codeGraph.meta || {};
+    document.getElementById('m-nodes').textContent = (meta.node_count || codeGraph.nodes?.length || 0).toLocaleString();
+  }
+}
+
+function startRefreshLoop() {
+  refresh();
+  refreshTimer = setInterval(refresh, REFRESH_MS);
+  countdownTimer = setInterval(() => {
+    countdown--;
+    if (countdown < 0) countdown = 10;
+    document.getElementById('countdown').textContent = countdown;
+  }, 1000);
+}
+
+// ═══════════════════════════════════════════════════════
+// METRICS BAR
+// ═══════════════════════════════════════════════════════
+function updateMetricsBar(m) {
+  document.getElementById('m-agents').textContent = m.active_agents || 0;
+  const taskTotal = Object.values(m.tasks || {}).reduce((a, b) => a + b, 0);
+  document.getElementById('m-tasks').textContent = taskTotal;
+  const tokens = m.total_tokens_consumed || 0;
+  document.getElementById('m-tokens').textContent = tokens >= 1000 ? (tokens/1000).toFixed(1) + 'k' : tokens;
+}
+
+// ═══════════════════════════════════════════════════════
+// ORCHESTRATION — HUB SVG
+// ═══════════════════════════════════════════════════════
+function updateOrchestration(agents, tasks) {
+  renderHub(agents);
+  renderAgentCards(agents);
+}
+
+function renderHub(agents) {
+  const svg = document.getElementById('hub-svg');
+  const W = svg.clientWidth || 700;
+  const H = svg.clientHeight || 500;
+  const cx = W / 2, cy = H / 2;
+
+  const active = agents.filter(a => a.status !== 'idle');
+  const display = active.length > 0 ? active : agents.slice(0, 12);
+  const aria = agents.find(a => a.slug === 'aria') || {name:'Aria', color:'#6366f1', status:'idle'};
+
+  const d3svg = d3.select('#hub-svg');
+  d3svg.selectAll('*').remove();
+  d3svg.attr('viewBox', `0 0 ${W} ${H}`);
+
+  // Defs — glow filter
+  const defs = d3svg.append('defs');
+  const glow = defs.append('filter').attr('id', 'glow').attr('x', '-50%').attr('y', '-50%').attr('width', '200%').attr('height', '200%');
+  glow.append('feGaussianBlur').attr('stdDeviation', '4').attr('result', 'blur');
+  const merge = glow.append('feMerge');
+  merge.append('feMergeNode').attr('in', 'blur');
+  merge.append('feMergeNode').attr('in', 'SourceGraphic');
+
+  // Background grid dots
+  const gridG = d3svg.append('g').attr('opacity', .15);
+  for (let x = 40; x < W; x += 60) {
+    for (let y = 40; y < H; y += 60) {
+      gridG.append('circle').attr('cx', x).attr('cy', y).attr('r', 1).attr('fill', '#334155');
+    }
+  }
+
+  // Connection lines to Aria
+  display.forEach((agent, i) => {
+    const angle = (2 * Math.PI * i) / display.length - Math.PI / 2;
+    const r = Math.min(W, H) * 0.35;
+    const x = cx + r * Math.cos(angle);
+    const y = cy + r * Math.sin(angle);
+    const strokeColor = agent.status === 'running' ? agent.color : '#1e2d4a';
+    const strokeDash = agent.status === 'running' ? 'none' : '4,4';
+    d3svg.append('line')
+      .attr('x1', cx).attr('y1', cy).attr('x2', x).attr('y2', y)
+      .attr('stroke', strokeColor).attr('stroke-width', agent.status === 'running' ? 1.5 : .8)
+      .attr('stroke-dasharray', strokeDash).attr('opacity', agent.status === 'running' ? .7 : .3);
+  });
+
+  // Agent nodes
+  display.forEach((agent, i) => {
+    const angle = (2 * Math.PI * i) / display.length - Math.PI / 2;
+    const r = Math.min(W, H) * 0.35;
+    const x = cx + r * Math.cos(angle);
+    const y = cy + r * Math.sin(angle);
+    const g = d3svg.append('g').attr('transform', `translate(${x},${y})`).attr('cursor', 'default');
+
+    const nodeR = agent.status === 'running' ? 22 : 18;
+    if (agent.status === 'running') {
+      g.append('circle').attr('r', nodeR + 6).attr('fill', 'none')
+        .attr('stroke', agent.color).attr('stroke-width', 1).attr('opacity', .25);
+    }
+
+    g.append('circle').attr('r', nodeR)
+      .attr('fill', agent.status === 'idle' ? '#0d1425' : agent.color + '22')
+      .attr('stroke', agent.status === 'idle' ? '#1e2d4a' : agent.color)
+      .attr('stroke-width', agent.status === 'running' ? 2 : 1)
+      .attr('filter', agent.status === 'running' ? 'url(#glow)' : null);
+
+    g.append('text').attr('text-anchor', 'middle').attr('dy', '4px')
+      .attr('font-size', '11px').attr('font-weight', '600')
+      .attr('fill', agent.status === 'idle' ? '#64748b' : '#e2e8f0')
+      .text(agent.name);
+
+    // Runtime badge
+    if (agent.runtime_seconds > 0) {
+      const rt = formatRuntime(agent.runtime_seconds);
+      g.append('text').attr('text-anchor', 'middle').attr('dy', nodeR + 14)
+        .attr('font-size', '9px').attr('fill', '#64748b').text(rt);
+    }
+  });
+
+  // Aria hub (center)
+  const ariaR = 34;
+  const ariaG = d3svg.append('g').attr('transform', `translate(${cx},${cy})`);
+  // Pulse rings
+  [1.8, 1.4].forEach((mult, i) => {
+    ariaG.append('circle').attr('r', ariaR * mult).attr('fill', 'none')
+      .attr('stroke', aria.color).attr('stroke-width', .6)
+      .attr('opacity', 0.15 - i * 0.05);
+  });
+  ariaG.append('circle').attr('r', ariaR).attr('fill', aria.color + '18')
+    .attr('stroke', aria.color).attr('stroke-width', 2).attr('filter', 'url(#glow)');
+  ariaG.append('text').attr('text-anchor', 'middle').attr('dy', '2px')
+    .attr('font-size', '13px').attr('font-weight', '700').attr('fill', '#e2e8f0').text('Aria');
+  ariaG.append('text').attr('text-anchor', 'middle').attr('dy', '16px')
+    .attr('font-size', '9px').attr('fill', '#818cf8').text('ORCHESTRATOR');
+}
+
+function formatRuntime(secs) {
+  if (secs < 60) return secs + 's';
+  const m = Math.floor(secs / 60), s = secs % 60;
+  return `${m}m ${s}s`;
+}
+
+function renderAgentCards(agents) {
+  const list = document.getElementById('agent-list');
+  const active = agents.filter(a => a.status !== 'idle');
+  const display = active.length > 0 ? active : agents.slice(0, 15);
+
+  list.innerHTML = display.map(a => `
+    <div class="agent-card ${a.status}" title="${a.role}">
+      <div class="agent-card-header">
+        <div class="agent-dot ${a.status}" style="${a.status !== 'idle' ? 'background:' + a.color : ''}"></div>
+        <span class="agent-name" style="color:${a.color}">${a.name}</span>
+        <span class="agent-role">${a.role}</span>
+      </div>
+      <div class="agent-meta">
+        <div class="agent-meta-item">Runtime: <strong>${a.runtime_seconds ? formatRuntime(a.runtime_seconds) : '—'}</strong></div>
+        <div class="agent-meta-item">Tokens: <strong>${a.tokens_total ? (a.tokens_total >= 1000 ? (a.tokens_total/1000).toFixed(1)+'k' : a.tokens_total) : '—'}</strong></div>
+        <div class="agent-meta-item">Model: <strong>${a.model}</strong></div>
+        <div class="agent-meta-item">Task: <strong>${a.task_id || '—'}</strong></div>
+      </div>
+      ${a.current_action ? `<div class="agent-action">↳ ${a.current_action}</div>` : ''}
+    </div>
+  `).join('');
+}
+
+function updateTaskStrip(tasks) {
+  const strip = document.getElementById('task-strip');
+  if (!tasks.length) { strip.innerHTML = '<span style="color:var(--muted);font-size:11px">No active tasks</span>'; return; }
+  strip.innerHTML = tasks.slice(0, 10).map(t => `
+    <div class="task-chip">
+      <div class="risk-dot risk-${t.risk || 'medium'}"></div>
+      <span style="color:var(--muted)">${t.id}</span>
+      <span>${t.title?.substring(0,40) || t.id}${t.title?.length > 40 ? '…' : ''}</span>
+      <span style="color:var(--muted);font-size:10px">${t.status}</span>
+      ${t.has_escalation ? '<span style="color:var(--red);font-size:10px">⚠ ESC</span>' : ''}
+    </div>
+  `).join('');
+}
+
+// ═══════════════════════════════════════════════════════
+// MEMORY TAB
+// ═══════════════════════════════════════════════════════
+let memoryData = null;
+let activeMemoryView = 'overview';
+
+function updateMemory(data) {
+  memoryData = data;
+  // Update product nav
+  const nav = document.getElementById('product-nav-items');
+  nav.innerHTML = (data.products || []).map(p =>
+    `<div class="memory-nav-item" data-view="product-${p}">${p.replace(/-/g,' ')}</div>`
+  ).join('');
+  nav.querySelectorAll('.memory-nav-item').forEach(item => {
+    item.addEventListener('click', () => setMemoryView(item.dataset.view, item));
+  });
+  renderMemoryView(activeMemoryView, data);
+}
+
+document.querySelectorAll('#memory-nav .memory-nav-item').forEach(item => {
+  item.addEventListener('click', () => setMemoryView(item.dataset.view, item));
+});
+
+function setMemoryView(view, el) {
+  activeMemoryView = view;
+  document.querySelectorAll('.memory-nav-item').forEach(i => i.classList.remove('active'));
+  el.classList.add('active');
+  if (memoryData) renderMemoryView(view, memoryData);
+}
+
+function renderMemoryView(view, data) {
+  const el = document.getElementById('memory-view-content');
+  if (view === 'overview') {
+    el.innerHTML = `
+      <h2>Knowledge Graph Overview</h2>
+      <div class="stats-grid">
+        <div class="stat-box"><div class="val">${data.graph_nodes || 0}</div><div class="lbl">Graph nodes</div></div>
+        <div class="stat-box"><div class="val">${data.products?.length || 0}</div><div class="lbl">Products mapped</div></div>
+        <div class="stat-box"><div class="val">${data.task_summaries?.length || 0}</div><div class="lbl">Tasks completed</div></div>
+      </div>
+      <h2 style="margin-bottom:12px">Recent Completed Tasks</h2>
+      ${(data.task_summaries || []).length ? data.task_summaries.map(t => `
+        <div class="memory-card">
+          <h4>${t.task_id}</h4>
+          <p>${t.preview}</p>
+        </div>
+      `).join('') : '<div class="empty"><p>No completed tasks yet. Tasks appear here after Mnemo processes them.</p></div>'}
+    `;
+  } else if (view === 'decisions') {
+    el.innerHTML = `
+      <h2>Decision Memory</h2>
+      <p style="color:var(--muted);margin-bottom:16px;font-size:11px">Past decisions Mnemo has indexed. Sage checks these before raising new human approval requests.</p>
+      ${(data.recent_decisions || []).length ? data.recent_decisions.map(d => `
+        <div class="decision-item">
+          <div class="q">Q: ${d.question || '—'}</div>
+          <div class="a">A: ${d.answer || '—'}</div>
+          <div class="meta">Task ${d.task || '—'} · ${d.date || '—'}</div>
+        </div>
+      `).join('') : '<div class="empty"><p>No decisions recorded yet. Decisions appear here after Sage processes a human approval.</p></div>'}
+    `;
+  } else if (view === 'patterns') {
+    el.innerHTML = `
+      <h2>Learned Patterns</h2>
+      <p style="color:var(--muted);margin-bottom:16px;font-size:11px">Recurring patterns agents have discovered across tasks. Mnemo proposes adding these to skill files.</p>
+      ${(data.learned_patterns || []).length ? data.learned_patterns.map(p => `
+        <div class="memory-card">
+          <h4>${p.title}</h4>
+          <p>Discovered by: ${p.agent}</p>
+        </div>
+      `).join('') : '<div class="empty"><p>No patterns captured yet. Patterns appear after agents report recurring discoveries in their completion reports.</p></div>'}
+    `;
+  } else {
+    el.innerHTML = `<h2>${view.replace('product-','')}</h2><div class="empty"><p>Product knowledge files are populated by Mnemo after tasks complete.</p></div>`;
+  }
+}
+
+// ═══════════════════════════════════════════════════════
+// CODE GRAPH — D3.js FORCE DIRECTED
+// ═══════════════════════════════════════════════════════
+const NODE_COLORS = {
+  file:      '#3b82f6',
+  function:  '#10b981',
+  api_route: '#f59e0b',
+  api_call:  '#ef4444',
+  component: '#8b5cf6',
+  class:     '#0891b2',
+  package:   '#475569',
+};
+const NODE_RADIUS = {
+  file: 9, function: 5, api_route: 8, api_call: 6, component: 7, class: 7, package: 4,
+};
+
+function renderGraph(data) {
+  const nodes = data.nodes || [];
+  const edges = data.edges || [];
+
+  // Update stats
+  document.getElementById('gs-nodes').textContent = nodes.length.toLocaleString();
+  document.getElementById('gs-edges').textContent = edges.length.toLocaleString();
+  document.getElementById('gs-files').textContent = nodes.filter(n => n.type === 'file').length.toLocaleString();
+  document.getElementById('gs-apis').textContent = nodes.filter(n => n.type === 'api_route').length.toLocaleString();
+
+  if (!nodes.length) {
+    document.getElementById('graph-status').style.display = 'flex';
+    document.getElementById('graph-status').style.flexDirection = 'column';
+    document.getElementById('graph-status').style.alignItems = 'center';
+    document.getElementById('graph-status').style.justifyContent = 'center';
+    return;
+  }
+  document.getElementById('graph-status').style.display = 'none';
+
+  const svg = d3.select('#graph-svg');
+  const W = document.getElementById('graph-area').clientWidth;
+  const H = document.getElementById('graph-area').clientHeight;
+  svg.selectAll('*').remove();
+  svg.attr('viewBox', `0 0 ${W} ${H}`);
+
+  // Filter
+  let filteredNodes = activeFilter === 'all' ? nodes : nodes.filter(n => n.type === activeFilter);
+  const nodeIds = new Set(filteredNodes.map(n => n.id));
+  let filteredEdges = edges.filter(e => nodeIds.has(e.source) && nodeIds.has(e.target));
+
+  // Search filter
+  const q = document.getElementById('graph-search').value.toLowerCase().trim();
+  if (q) {
+    const matchIds = new Set(filteredNodes.filter(n =>
+      (n.label || '').toLowerCase().includes(q) || (n.path || '').toLowerCase().includes(q)
+    ).map(n => n.id));
+    // Include 1-hop neighbors
+    filteredEdges.forEach(e => {
+      if (matchIds.has(e.source)) matchIds.add(e.target);
+      if (matchIds.has(e.target)) matchIds.add(e.source);
+    });
+    filteredNodes = filteredNodes.filter(n => matchIds.has(n.id));
+    nodeIds.clear();
+    filteredNodes.forEach(n => nodeIds.add(n.id));
+    filteredEdges = filteredEdges.filter(e => nodeIds.has(e.source) && nodeIds.has(e.target));
+  }
+
+  // Cap for performance
+  if (filteredNodes.length > 800) {
+    // Prioritize files and api routes
+    const priority = {file:0, api_route:1, component:2, class:3, function:4, api_call:5, package:6};
+    filteredNodes.sort((a,b) => (priority[a.type]||9) - (priority[b.type]||9));
+    filteredNodes = filteredNodes.slice(0, 800);
+    const keepIds = new Set(filteredNodes.map(n => n.id));
+    filteredEdges = filteredEdges.filter(e => keepIds.has(e.source) && keepIds.has(e.target));
+  }
+
+  // Build id maps for D3
+  const nodeMap = new Map(filteredNodes.map(n => [n.id, n]));
+  const d3nodes = filteredNodes.map(n => ({ ...n, _id: n.id }));
+  const d3links = filteredEdges
+    .map(e => ({ ...e, source: e.source, target: e.target }))
+    .filter(e => nodeMap.has(e.source) && nodeMap.has(e.target));
+
+  // Defs
+  const defs = svg.append('defs');
+  defs.append('marker').attr('id','arr').attr('viewBox','0 -4 8 8').attr('refX',12).attr('refY',0).attr('markerWidth',6).attr('markerHeight',6).attr('orient','auto')
+    .append('path').attr('d','M0,-4L8,0L0,4').attr('fill','#334155');
+
+  // Zoom
+  const zoomG = svg.append('g');
+  svg.call(d3.zoom().scaleExtent([.1, 8]).on('zoom', e => zoomG.attr('transform', e.transform)));
+
+  // Edges
+  const linkG = zoomG.append('g').attr('class', 'links');
+  const link = linkG.selectAll('line').data(d3links).join('line')
+    .attr('stroke', d => d.type === 'imports' ? '#1e3a5f' : d.type === 'http_call' ? '#ef444430' : '#1e3a5f')
+    .attr('stroke-width', d => d.type === 'imports' ? 1 : .7)
+    .attr('stroke-dasharray', d => d.type === 'imports' ? '3,3' : 'none')
+    .attr('opacity', .6);
+
+  // Nodes
+  const nodeG = zoomG.append('g').attr('class', 'nodes');
+  const node = nodeG.selectAll('g').data(d3nodes).join('g').attr('cursor', 'pointer');
+
+  node.append('circle')
+    .attr('r', d => NODE_RADIUS[d.type] || 5)
+    .attr('fill', d => (NODE_COLORS[d.type] || '#475569') + (d.type === 'file' ? '33' : '22'))
+    .attr('stroke', d => NODE_COLORS[d.type] || '#475569')
+    .attr('stroke-width', 1.5);
+
+  // Labels for files and api routes only (to avoid clutter)
+  node.filter(d => d.type === 'file' || d.type === 'api_route')
+    .append('text')
+    .attr('x', d => (NODE_RADIUS[d.type] || 5) + 4).attr('y', 4)
+    .attr('font-size', d => d.type === 'file' ? '9px' : '8px')
+    .attr('fill', '#94a3b8')
+    .text(d => d.label?.substring(0, 28) + (d.label?.length > 28 ? '…' : ''));
+
+  // Tooltip
+  const tooltip = document.getElementById('graph-tooltip');
+  node.on('mousemove', (event, d) => {
+    document.getElementById('tt-type').textContent = d.type?.replace('_', ' ').toUpperCase();
+    document.getElementById('tt-name').textContent = d.label || d.id;
+    const details = [
+      d.path && `Path: ${d.path}`,
+      d.lines && `Lines: ${d.lines}`,
+      d.method && `Method: ${d.method}`,
+      d.route && `Route: ${d.route}`,
+      d.url && `URL: ${d.url}`,
+      d.file && `File: ${d.file}`,
+    ].filter(Boolean).join('\n');
+    document.getElementById('tt-detail').textContent = details;
+    tooltip.style.display = 'block';
+    tooltip.style.left = (event.clientX + 12) + 'px';
+    tooltip.style.top = (event.clientY - 8) + 'px';
+  }).on('mouseleave', () => { tooltip.style.display = 'none'; });
+
+  // Highlight connected on click
+  node.on('click', (event, d) => {
+    event.stopPropagation();
+    const connected = new Set([d.id]);
+    d3links.forEach(l => {
+      const src = typeof l.source === 'object' ? l.source.id : l.source;
+      const tgt = typeof l.target === 'object' ? l.target.id : l.target;
+      if (src === d.id) connected.add(tgt);
+      if (tgt === d.id) connected.add(src);
+    });
+    node.attr('opacity', n => connected.has(n.id) ? 1 : .15);
+    link.attr('opacity', l => {
+      const src = typeof l.source === 'object' ? l.source.id : l.source;
+      const tgt = typeof l.target === 'object' ? l.target.id : l.target;
+      return (connected.has(src) && connected.has(tgt)) ? .8 : .05;
+    });
+  });
+  svg.on('click', () => {
+    node.attr('opacity', 1); link.attr('opacity', .6);
+  });
+
+  // Force simulation
+  if (graphSimulation) graphSimulation.stop();
+  graphSimulation = d3.forceSimulation(d3nodes)
+    .force('link', d3.forceLink(d3links).id(d => d.id).distance(d => {
+      const types = [d.source?.type, d.target?.type];
+      if (types.includes('file') && types.includes('file')) return 80;
+      if (types.includes('api_route')) return 60;
+      return 35;
+    }).strength(.4))
+    .force('charge', d3.forceManyBody().strength(d => d.type === 'file' ? -120 : -40))
+    .force('center', d3.forceCenter(W / 2, H / 2))
+    .force('collision', d3.forceCollide().radius(d => (NODE_RADIUS[d.type] || 5) + 3))
+    .on('tick', () => {
+      link.attr('x1', d => d.source.x).attr('y1', d => d.source.y)
+          .attr('x2', d => d.target.x).attr('y2', d => d.target.y);
+      node.attr('transform', d => `translate(${d.x},${d.y})`);
+    });
+
+  // Drag
+  node.call(d3.drag()
+    .on('start', (e, d) => { if (!e.active) graphSimulation.alphaTarget(.3).restart(); d.fx = d.x; d.fy = d.y; })
+    .on('drag',  (e, d) => { d.fx = e.x; d.fy = e.y; })
+    .on('end',   (e, d) => { if (!e.active) graphSimulation.alphaTarget(0); d.fx = null; d.fy = null; })
+  );
+}
+
+// ── Filter buttons ──
+document.querySelectorAll('.filter-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    activeFilter = btn.dataset.type;
+    if (graphData) renderGraph(graphData);
+  });
+});
+
+// ── Search ──
+document.getElementById('graph-search').addEventListener('input', () => {
+  if (graphData) renderGraph(graphData);
+});
+
+// ═══════════════════════════════════════════════════════
+// INIT
+// ═══════════════════════════════════════════════════════
+startRefreshLoop();
+</script>
+</body>
+</html>

@@ -1,0 +1,76 @@
+#!/usr/bin/env bash
+# =============================================================================
+# fleet — one short command for the whole agent fleet.
+#
+# Thin dispatcher over scripts/. Environment passes straight through, so:
+#   PROJECT_RUNTIME=codex ./fleet run TASK-1001 backend-lead
+#   PROJECT_AGENT_MODE=cli PROJECT_RECORD_COST=true ./fleet next TASK-1001
+#
+# Run `./fleet help` for the verb list.
+# =============================================================================
+set -euo pipefail
+ROOT="$(cd "$(dirname "$0")" && pwd)"
+cd "$ROOT"
+
+usage() {
+  cat <<'EOF'
+fleet <command> [args]   — agent fleet control
+
+Awareness
+  status                      whole-fleet status (agents, skills, tools, runtime, keys)
+  runtime                     show the active runtime
+  plan [--runtime R]          per-role model + relative cost for a runtime
+  model <agent> [--runtime R] which model a role uses, and why
+  cost <TASK|--all>           recorded spend for a task (or the whole fleet)
+
+Tasks & agents
+  new-task <TASK> "title"     create a task workspace
+  orchestrate <TASK> ["title"]start Aria (the orchestrator) on a task
+  run <TASK> <agent> [extra]  launch one agent (IDE or CLI, any runtime)
+  next <TASK>                 advance the pipeline (launch every ready agent)
+  perm <TASK> <agent> <perm> ["reason"]   agent asks Aria for a permission
+  perms --task <TASK> --list|--grant <id>|--deny <id> [--note ".."]   Aria decides
+
+Capabilities (rule 20)
+  new-agent <slug> --name N --model PROFILE --role ".." [--write]
+  new-skill <slug> --description ".."
+  add-tool  <name> --command CMD [--args "..."]
+
+Runtime & ops
+  sync [runtime|--all]        materialise the fleet into a runtime's layout
+  graph [--incremental]       (re)build the code dependency graph
+  dashboard                   launch the live command-centre dashboard
+  validate                    validate the package
+  test                        run the end-to-end self-test
+
+Env: PROJECT_RUNTIME, PROJECT_AGENT_MODE (ide|cli), PROJECT_DRY_RUN, PROJECT_RECORD_COST
+EOF
+}
+
+cmd="${1:-help}"; shift || true
+case "$cmd" in
+  status)       exec python3 scripts/fleet_status.py "$@" ;;
+  runtime)      exec bash    scripts/detect_runtime.sh "$@" ;;
+  plan)         exec python3 scripts/plan_models.py "$@" ;;
+  model)        exec python3 scripts/select_model.py "$@" --explain ;;
+  cost)
+                if [ "${1:-}" = "--all" ]; then exec python3 scripts/cost_report.py --all
+                elif [ -n "${1:-}" ]; then exec python3 scripts/cost_report.py --task "$1"
+                else echo "usage: fleet cost <TASK|--all>" >&2; exit 1; fi ;;
+  new-task)     exec python3 scripts/new_task.py "$@" ;;
+  orchestrate)  exec bash    scripts/start_orchestrator.sh "$@" ;;
+  run)          exec bash    scripts/launch_agent.sh "$@" ;;
+  next)         exec bash    scripts/run_next_agents.sh "$@" ;;
+  perm)         exec bash    scripts/request_permission.sh "$@" ;;
+  perms)        exec python3 scripts/aria_permissions.py "$@" ;;
+  new-agent)    exec python3 scripts/new_agent.py "$@" ;;
+  new-skill)    exec python3 scripts/new_skill.py "$@" ;;
+  add-tool)     exec python3 scripts/add_tool.py "$@" ;;
+  sync)         exec bash    scripts/sync_runtime.sh "$@" ;;
+  graph)        exec python3 scripts/build_code_graph.py "$@" ;;
+  dashboard)    exec bash    scripts/launch_dashboard.sh "$@" ;;
+  validate)     exec python3 scripts/validate_agent_package.py "$@" ;;
+  test)         exec bash    scripts/e2e_test.sh "$@" ;;
+  help|-h|--help) usage ;;
+  *) echo "unknown command: $cmd" >&2; echo; usage; exit 2 ;;
+esac

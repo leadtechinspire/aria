@@ -1,0 +1,19 @@
+task_id: TASK-0000
+title: Replace with title
+status: new
+requester: human_owner
+problem_statement: >-
+  State the user or business problem, not the proposed implementation.
+products: []
+shared_capabilities: []
+personas: []
+acceptance_criteria: []
+permission_requirements: []
+non_functional_requirements: []
+data_impact: unknown
+migration_impact: unknown
+seo_impact: none
+security_risk: unknown
+out_of_scope: []
+source_material: []
+human_decisions_required: []

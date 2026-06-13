@@ -1,0 +1,63 @@
+---
+description: Mandatory task decomposition — break any large scope into subtasks of 50–150 lines before implementation begins
+globs: .project/tasks/**/*
+alwaysApply: false
+---
+# Task decomposition protocol
+
+## Why decompose
+
+An agent working on a 500-line change is reasoning under pressure — it loses context, makes assumptions, and produces work that requires rework. An agent given a 50–150 line scope completes faster, with tighter focus, and produces output that is easier to review, test, and roll back independently. Decomposition is not overhead; it is the mechanism that makes the pipeline reliable at scale.
+
+## When to decompose
+
+Aria (orchestrator) must decompose before assigning implementation work if **any** of the following are true:
+
+- The estimated output for a single agent exceeds 150 lines of production code.
+- The scope touches more than 2 files in unrelated directories.
+- The scope spans both API and frontend work (even if small individually).
+- The change requires more than one database migration.
+- The scope includes both feature work and test writing that together exceed 150 lines.
+
+## How to decompose
+
+1. **Identify seams** — natural split points: API contract boundary, component boundary, migration vs. service logic, test file vs. implementation file.
+2. **Write one subtask per seam.** Each subtask must be completable in 50–150 lines, have a single clear output, and have no more than 1–2 upstream dependencies.
+3. **Create a subtask packet** for each by running:
+   ```
+   python3 scripts/new_task.py <PARENT-ID>-<seq> "<subtask title>" --parent <PARENT-ID>
+   ```
+4. **Update the orchestration plan** — replace the single large node with the subtask graph.
+5. **Assign one agent per subtask.** The same agent may own sequential subtasks; parallel subtasks must be assigned to separate worktrees.
+
+## Subtask packet additions
+
+Add to `task-packet.yaml`:
+```yaml
+parent_task_id: TASK-1001
+subtask_sequence: 1       # ordering within the parent
+estimated_lines: 80       # honest estimate; forces discipline
+scope_boundary: "services/filters/filter-service.ts — create only"
+```
+
+## Completion and rollup
+
+- Each subtask has its own completion report, evidence, and ready signal.
+- Aria rolls up subtask completions into the parent gate status.
+- Bridge (integration-manager) integrates subtask branches, not the full parent branch.
+- Mnemo updates the knowledge graph per subtask, not only at parent completion.
+
+## Decomposition is not an excuse for scope creep
+
+Decomposing into 20 subtasks of 10 lines each is wrong. Each subtask must represent a meaningful, independently testable unit of work. If you cannot write a single acceptance criterion for a subtask, merge it with an adjacent one.
+
+## Size guide
+
+| Work type                     | Typical subtask size |
+|---|---|
+| New API endpoint (handler only) | 40–80 lines |
+| New database migration          | 20–60 lines |
+| New React component             | 60–120 lines |
+| Unit test file                  | 40–100 lines |
+| New service class               | 80–150 lines |
+| Documentation update            | No limit (not code) |

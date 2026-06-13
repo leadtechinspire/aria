@@ -1,0 +1,126 @@
+version: 1
+# ── Risk-tiered auto-approval policy ──────────────────────────────────────────
+# Defines which change categories can self-approve (no human needed) and which
+# always require human sign-off. Sage (human-liaison) reads this before creating
+# a human-approval-request.md — if the change matches an auto-approve category,
+# Sage records the auto-approval and the pipeline continues without interruption.
+#
+# Mnemo checks this config during decision-memory lookup. If an identical
+# category was decided before AND it falls in auto_approve, no request is raised.
+
+policy:
+  default_for_unclassified: human_required
+  log_all_auto_approvals: true     # always record even when not asking a human
+  auto_approval_log: .project/tasks/{TASK_ID}/auto-approvals.log
+
+# ── Auto-approve (no human required) ──────────────────────────────────────────
+auto_approve:
+
+  documentation_only:
+    description: Changes to docs/, README, INSTALL, AGENTS.md, .project/docs/ only
+    path_pattern: ["docs/**", "*.md", ".project/docs/**", ".project/templates/**"]
+    excludes_paths: ["**/SECURITY*", "**/CHANGELOG*"]
+    conditions:
+      - no_code_files_changed: true
+    risk: low
+
+  test_additions:
+    description: New test files added, no production code changed
+    path_pattern: ["**/*.test.ts", "**/*.test.py", "**/*.spec.ts", "**/tests/**"]
+    conditions:
+      - production_code_unchanged: true
+      - no_schema_changes: true
+    risk: low
+
+  patch_dependency_bump:
+    description: Dependency version bump (patch level only, no major/minor)
+    path_pattern: ["package.json", "package-lock.json", "requirements.txt", "poetry.lock"]
+    conditions:
+      - semver_change: patch    # 1.2.3 → 1.2.4, not 1.2.x → 1.3.x
+      - no_cve_introduced: true # verified by dependency_vulnerability trigger
+    risk: low
+
+  agent_config_update:
+    description: Updates to agent definitions, model routing, or skills (not permissions)
+    path_pattern: [".cursor/agents/**", ".cursor/skills/**", ".project/config/model-routing.yaml"]
+    excludes_paths: [".project/config/agent-permissions.yaml"]
+    risk: low
+
+  seo_and_content:
+    description: SEO metadata, copy changes, sitemap updates — no functional code
+    path_pattern: ["public/**", "content/**", "**/*.mdx", "**/sitemap*", "**/robots*"]
+    conditions:
+      - no_javascript_changed: true
+    requires_agent_approval: beacon  # Beacon must sign off, but not a human
+    risk: low
+
+  performance_optimisation:
+    description: Performance improvements verified by Blaze with no behaviour change
+    conditions:
+      - agent_approved: blaze
+      - no_api_contract_changes: true
+      - no_permission_changes: true
+    risk: low
+
+# ── Conditional approval (agent sign-off sufficient, no human) ────────────────
+agent_approval_sufficient:
+
+  minor_ui_change:
+    description: UI-only changes (no logic, no API, no RBAC) approved by Nova or Lumis
+    conditions:
+      - agent_approved_by_one_of: [nova, lumis]
+      - no_backend_files_changed: true
+      - no_permission_changes: true
+    risk: medium
+
+  additive_schema_migration:
+    description: Additive-only schema change (add column/table, no drops) approved by Shift + Atlas
+    conditions:
+      - agent_approved: shift
+      - agent_approved: atlas
+      - migration_type: additive_only   # verified by Shift's completion report
+    risk: medium
+
+  integration_branch_merge:
+    description: Merging feature branches into integration branch (not default)
+    conditions:
+      - target_branch_not_default: true
+      - agent_approved: bridge
+    risk: medium
+
+# ── Always require human approval (overrides everything above) ─────────────────
+always_human_required:
+  - authentication_changes
+  - rbac_or_tenant_changes
+  - financial_actions
+  - remote_device_actions
+  - destructive_bulk_operations
+  - production_data_migrations
+  - ai_automation_tool_permission_changes
+  - external_data_exports
+  - production_deployment
+  - security_remediation        # Shield finds something → human must acknowledge
+  - pricing_or_billing_changes
+  - merge_to_default_branch
+
+# ── Shadow execution for AI/automation actions ──────────────────────────────────────────────────
+ai_automation_shadow_execution:
+  enabled: true
+  description: >-
+    Before the product's AI/automation executes any action in production, run it in shadow mode against
+    the staging container. Only surface to human if the shadow run has anomalies
+    OR the action is in the always_human_required list.
+  shadow_environment: staging
+  shadow_base_url_env: PROJECT_STAGING_URL
+  anomaly_detection:
+    - unexpected_error: true
+    - unexpected_data_mutation: true
+    - permission_boundary_crossed: true
+    - response_divergence_percent: 20    # shadow result differs from expected by >20%
+  auto_execute_if_clean: true   # clean shadow → execute for real, no human needed
+  always_ask_human_for:
+    - destructive_action
+    - financial_action
+    - remote_device_action
+    - permission_change
+    - external_sharing

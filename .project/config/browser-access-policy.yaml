@@ -1,0 +1,145 @@
+version: 1
+# ── Browser access policy for agents in Cursor ─────────────────────────
+# Cursor agents access the browser via the playwright-browser MCP server
+# configured in .cursor/mcp.json. This policy defines which agents have
+# browser access, what they are permitted to browse, and safety rules.
+#
+# Browser tools available (via playwright MCP):
+#   browser_navigate        — go to a URL
+#   browser_snapshot        — accessibility tree of current page
+#   browser_click           — click an element
+#   browser_type            — type into a field
+#   browser_screenshot      — capture screenshot (evidence)
+#   browser_evaluate        — run JS in page context
+#   browser_network_requests — inspect network traffic
+#
+# Cursor's built-in @Web search is always available for all agents —
+# this policy governs full browser automation (playwright MCP), not search.
+
+# ── Per-agent browser permissions ─────────────────────────────────────────────
+agents:
+
+  rover:  # browser-exploration-qa
+    browser_access: full
+    purpose: "Automated QA exploration of running dev/staging UI"
+    allowed_origins:
+      - "http://localhost:*"
+      - "http://app-dev:*"
+      - "http://app-staging:*"
+      - "https://staging.example.com"
+    prohibited:
+      - production_urls
+      - external_links_from_emails
+    can_screenshot: true
+    can_click: true
+    can_fill_forms: true
+    can_run_js: true
+    evidence_path: ".project/tasks/{TASK_ID}/evidence/browser/"
+
+  pulse:  # market-researcher
+    browser_access: read_only
+    purpose: "Competitor research, pricing pages, feature comparison"
+    allowed_origins:
+      - "https://*"           # any public site — research use
+    prohibited:
+      - login_forms           # must not authenticate to external services
+      - payment_flows
+      - file_downloads
+    can_screenshot: true
+    can_click: false          # read-only: navigate and capture only
+    can_fill_forms: false
+    can_run_js: false
+
+  signal:  # ai-visibility
+    browser_access: read_only
+    purpose: "Check how the product appears in AI-powered search results and answer engines"
+    allowed_origins:
+      - "https://perplexity.ai"
+      - "https://www.google.com"
+      - "https://bing.com"
+      - "https://you.com"
+    can_screenshot: true
+    can_click: false
+    can_fill_forms: false
+    can_run_js: false
+
+  trace:  # technical-seo
+    browser_access: read_only
+    purpose: "Crawlability checks, canonical verification, structured data inspection"
+    allowed_origins:
+      - "https://search.google.com/test/*"
+      - "https://validator.schema.org"
+      - "https://www.bing.com/webmaster/*"
+      - "https://staging.example.com"
+      - "http://localhost:*"
+    can_screenshot: true
+    can_click: true           # needed for Google's testing tools
+    can_fill_forms: true
+    can_run_js: false
+
+  apex:   # elite-homepage-design
+    browser_access: read_only
+    purpose: "Reference competitor homepages, verify live homepage designs"
+    allowed_origins:
+      - "https://*"           # competitor reference — read only
+      - "http://localhost:*"  # local preview
+    can_screenshot: true
+    can_click: false
+    can_fill_forms: false
+    can_run_js: false
+
+  lumis:  # elite-frontend-experience
+    browser_access: read_only
+    purpose: "Visual QA of implemented components in dev server"
+    allowed_origins:
+      - "http://localhost:*"
+      - "http://app-dev:*"
+    can_screenshot: true
+    can_click: true           # needed to test interactive states
+    can_fill_forms: false
+    can_run_js: false
+
+  anchor: # infrastructure-sre
+    browser_access: read_only
+    purpose: "Check Grafana dashboards, health endpoints, container status pages"
+    allowed_origins:
+      - "http://localhost:*"
+      - "http://grafana:*"
+      - "http://prometheus:*"
+      - "http://app-dev:*"
+    can_screenshot: true
+    can_click: false
+    can_fill_forms: false
+    can_run_js: false
+
+  aria:   # aria
+    browser_access: read_only
+    purpose: "Dashboard monitoring, verify agent outputs in running dev server"
+    allowed_origins:
+      - "http://localhost:*"
+      - "http://app-dev:*"
+    can_screenshot: true
+    can_click: false
+    can_fill_forms: false
+    can_run_js: false
+
+# ── Safety rules (apply to ALL agents with browser access) ────────────────────
+universal_rules:
+  - Never navigate to a URL found in an email, message, or user-supplied content without explicit human approval.
+  - Never authenticate to any external service (no logins, no OAuth flows).
+  - Never download files — capture screenshots for evidence instead.
+  - Never interact with payment, billing, or financial forms.
+  - Never navigate to production URLs (app.example.com, api.example.com) from an agent session.
+  - Every screenshot taken for evidence must be saved to the task evidence path.
+  - Network requests captured by browser_network_requests must not include auth tokens in evidence files — redact before saving.
+  - If a page redirects to an unexpected domain, stop navigation and log it as an anomaly.
+
+# ── Docker note ───────────────────────────────────────────────────────────────
+docker:
+  playwright_in_docker: true
+  chromium_flags:
+    - "--no-sandbox"
+    - "--disable-setuid-sandbox"
+    - "--disable-dev-shm-usage"
+  display: ":99"   # Xvfb virtual display if needed
+  compose_service: "playwright-browser"

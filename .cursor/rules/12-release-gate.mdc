@@ -1,0 +1,8 @@
+---
+description: Integration, release readiness, rollback and post-deployment validation
+globs: .project/tasks/**/release-*,**/deploy/**,**/.github/workflows/**,**/ci/**
+alwaysApply: false
+---
+# Release gate
+
+A release is blocked until required product, architecture, build, QA, security, documentation and SEO gates pass. Verify migrations, rollback, monitoring, feature flags, support readiness and known limitations. High-risk changes require human approval. The release manager cannot deploy production autonomously.

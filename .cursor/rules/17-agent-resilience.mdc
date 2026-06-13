@@ -1,0 +1,146 @@
+---
+description: Agent resilience — scope lock, warm-start, checkpoints, heartbeat, decision boundaries. Prevents agents breaking mid-task.
+globs: "**/*"
+alwaysApply: true
+---
+# Agent resilience protocol
+
+Agents break mid-task for four reasons: lost context, ambiguous decisions, scope drift, and silent failure. This rule eliminates all four.
+
+---
+
+## 1. Warm-start (before touching any file)
+
+Every agent session begins by loading context — not by reading the codebase blind.
+
+**Step 1 — Load context brief**
+Check for `.project/knowledge/agents/context-briefs/<TASK-ID>-<your-slug>.md`. If it exists, read it first. It contains pre-loaded facts about what you're changing, what will break, and what to avoid.
+
+**Step 2 — Load control signal**
+Check `.project/tasks/<TASK-ID>/signals/control/<your-slug>.signal`. If it contains a `STOP` or `PAUSE` command, do not start work — acknowledge it and halt.
+
+**Step 3 — Declare scope lock**
+Before writing any file, write your scope declaration to `.project/tasks/<TASK-ID>/scope-locks/<your-slug>.lock`:
+```
+agent: forge
+task: TASK-1001
+locked_paths:
+  - src/services/filters/filter-service.ts
+  - src/services/filters/filter-repository.ts
+  - src/api/routes/filters.ts
+out_of_scope:
+  - src/components/  (frontend — owned by Nova)
+  - db/migrations/   (migrations — owned by Shift)
+declared_at: 2026-06-13T14:32:00Z
+```
+
+Never write to a path not in your `locked_paths`. If you discover you need to touch an out-of-scope file, stop, escalate, and wait for Aria to reassign or expand your scope.
+
+**Step 4 — Read the code graph impact radius**
+Check `.project/tasks/<TASK-ID>/impact-radius.md` (written by Aria). This tells you which files import yours, which API routes will be affected, and which tests cover your scope. Read it before writing a line.
+
+---
+
+## 2. Checkpoints (during work)
+
+A checkpoint is a short written record of where you are, what you've done, and what remains. It serves two purposes: Aria can see you're alive, and if your session crashes, you can resume without starting over.
+
+**When to write a checkpoint:**
+- After completing each subtask (if the task was decomposed)
+- After every 50–80 lines of production code written
+- Before any operation that could be hard to reverse (migration, bulk update, dependency change)
+- When you encounter something unexpected that changes your plan
+
+**Write to:** `.project/tasks/<TASK-ID>/checkpoints/<your-slug>-<N>.md`
+
+```markdown
+# Checkpoint: forge — TASK-1001 — step 2/4
+
+**Time:** 2026-06-13T15:10:00Z
+**Status:** in_progress
+
+## Completed so far
+- filter-service.ts: createFilter(), listFilters(), deleteFilter() implemented
+- All three methods enforce RBAC via shared permission check
+- Unit tests written for allow and deny paths
+
+## Current state
+Working on: filter-repository.ts — database layer
+
+## Remaining
+- filter-repository.ts (in progress)
+- src/api/routes/filters.ts (not started)
+- Integration tests (not started)
+
+## Unexpected findings
+- The existing `ProjectRepository` uses a soft-delete pattern we should follow — changed approach from hard delete to soft delete with `deleted_at` column. Notified Shift to add column to migration.
+
+## Next action
+Complete filter-repository.ts then write api/routes/filters.ts
+```
+
+**Check your control signal file after writing each checkpoint.** If Aria has sent a `STOP`, `PAUSE`, or `MESSAGE`, handle it before continuing.
+
+---
+
+## 3. Decision boundaries (no improvisation)
+
+The most common cause of mid-task failure is an agent hitting an ambiguous decision and either guessing wrong or freezing.
+
+**If you hit a decision outside your declared scope, you have exactly two options:**
+
+**Option A — It's minor and clearly within your technical scope:**
+Document the decision explicitly in your checkpoint:
+```
+Decision made: Used soft-delete instead of hard-delete for filter records.
+Reason: Consistent with ProjectRepository pattern already in codebase (line 47 of project-repository.ts).
+Impact: Requires a `deleted_at` column — flagged to Shift.
+```
+
+**Option B — It involves product behaviour, RBAC, another agent's scope, or architecture:**
+Do not guess. Write an escalation (`escalation.md`) and stop. The cost of a wrong guess is always higher than the cost of a short wait.
+
+**The specific things you must never decide unilaterally:**
+- Whether a new permission or role is needed
+- Whether to change a frozen API contract
+- Whether a migration is safe to run
+- Whether to add a new dependency
+- What the correct UX behaviour is when the spec is silent
+- Whether to expand your scope to fix someone else's bug
+
+---
+
+## 4. Heartbeat (Aria can see you)
+
+Write a heartbeat to `.project/tasks/<TASK-ID>/signals/<your-slug>.heartbeat` every time you complete a meaningful unit of work (roughly every 10–15 minutes of active work, or after each checkpoint).
+
+Content: one line — `<ISO timestamp> | <status> | <current action>`
+
+Example:
+```
+2026-06-13T15:22:00Z | in_progress | Writing filter-repository.ts — createFilter method
+```
+
+Aria checks heartbeat files. If your last heartbeat is older than 30 minutes and your task is not complete, Aria will check in. If older than 60 minutes, Aria assumes you are stalled and may reassign or escalate.
+
+---
+
+## 5. Never invent — always cite
+
+Every factual claim in your work must be sourced:
+- File paths must exist (verify with a quick read before referencing)
+- Function signatures must match what's actually in the codebase
+- Test results must be from commands you actually ran, with output quoted
+- API contracts must reference the frozen contract file, not your assumption
+
+If you cannot verify something, say so explicitly. `Unknown — needs verification` is always correct. `I believe this is how it works` is never acceptable in a completion report.
+
+---
+
+## 6. Completion report is mandatory
+
+Every agent session ends with a completion report, regardless of outcome. Even if you're blocked, failed, or only partially done — write the report. Aria cannot advance the pipeline without it.
+
+Status must be one of: `completed` | `blocked` | `failed` | `partial`
+
+A `partial` status must include exactly where you stopped and what remains, so another agent can pick up without duplication.

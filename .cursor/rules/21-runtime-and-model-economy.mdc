@@ -1,0 +1,59 @@
+---
+description: Runtime portability and model economy — run on any harness and always pick the cheapest capable model. Always applies.
+globs: "**/*"
+alwaysApply: true
+---
+# Runtime portability and model economy
+
+The fleet is harness-agnostic. The same agents, skills, rules and tools run on
+Cursor, Claude Code, Codex, Kimi, or by hand — and Aria always assigns the
+cheapest model that can do the job on whatever runtime is active.
+
+## 1. Detect the runtime, then adapt
+
+- The active runtime is `PROJECT_RUNTIME` or, when `auto`, the first installed
+  CLI in `.project/config/runtimes.yaml` (`detect_order`). Check it with
+  `scripts/detect_runtime.sh`.
+- Each runtime maps to a provider and a launch template in `runtimes.yaml`:
+  cursor→Cursor models, claude-code→Anthropic, codex→OpenAI, kimi→Moonshot,
+  manual→print-and-run-by-hand. Add a new runtime by editing config, not scripts.
+- Before launching, materialise the fleet into the runtime's layout once:
+  `scripts/sync_runtime.sh <runtime>` (e.g. CLAUDE.md + .claude/* for Claude Code).
+
+## 2. Cheapest capable model — always
+
+- Every role has a capability **tier** (`model-routing.yaml: profile_tiers`):
+  utility < fast < research < balanced < qa < code < deep.
+- For the active provider, the model is the **lowest-cost** one whose tiers
+  include the role's tier (`providers.yaml`). Reserve `deep` (flagship) models for
+  orchestration, architecture, security and high-risk work; everything else uses
+  smaller, cheaper models.
+- Resolve / inspect with:
+  `python3 scripts/select_model.py <role> --runtime <rt> --explain`
+  `python3 scripts/plan_models.py --runtime <rt>`   (whole-fleet cost plan)
+- Override a choice with env `MODEL_<PROVIDER>_<TIER>` or, for Cursor,
+  `CURSOR_MODEL_ID_*`. Never invent model ids; if a catalog id is a placeholder,
+  fall back to the account default and flag it.
+- **Lite triage.** The orchestrator (Aria) defaults to `deep`, but light, low-risk
+  requests (a copy tweak, a version bump, a doc fix) are downshifted to
+  `orchestration.lite_tier` via `scripts/triage_tier.py` (run automatically by
+  `start_orchestrator.sh`). Risky or ambiguous requests stay `deep`, and a
+  lite-triaged task that turns out complex is re-escalated to `deep`. Only Aria is
+  affected; specialist agents always use their own role's tier. See
+  [docs/MODEL-ROUTING.md](../../.project/docs/MODEL-ROUTING.md).
+
+## 3. Token economy is a hard requirement (reinforces rule 20.6)
+
+- Pick the smallest capable model and the smallest capable squad.
+- Don't burn reasoning tokens re-deriving known facts: read the context brief and
+  code graph, run a script, reuse prior decisions. Keep prompts and outputs terse.
+- Prefer one well-scoped agent run over many speculative ones. Escalate to a
+  flagship model only when the tier genuinely requires it.
+- Where the runtime reports spend (e.g. Claude Code `--output-format json`
+  `total_cost_usd`, Codex `--json`), record it so cost stays visible.
+
+## 4. Provider keys
+
+Headless runs need the provider's API key set: `ANTHROPIC_API_KEY` (claude-code),
+`OPENAI_API_KEY` (codex), `MOONSHOT_API_KEY` (kimi), Cursor account/model ids for
+cursor. `scripts/fleet_status.py` shows whether the active provider's key is set.

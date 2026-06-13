@@ -1,0 +1,40 @@
+version: 1
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Product map — TEMPLATE
+#
+# This package is project-agnostic. Describe YOUR project here:
+#   - `shared_platform_capabilities`: cross-cutting services every product area
+#     reuses instead of duplicating (keep/trim the list below to match reality).
+#   - `products`: one entry per product area, module or domain of your project,
+#     with its domain and the capabilities it owns.
+#
+# The orchestrator (Aria) and the ticket-triage skill read this file to decide
+# which areas a change affects and which shared services it must reuse.
+# Replace the example entries below with your own.
+# ─────────────────────────────────────────────────────────────────────────────
+
+shared_platform_capabilities:
+  - identity_and_authentication
+  - tenancy_and_organizations
+  - rbac_and_permission_schemes
+  - workflows_slas_and_approvals
+  - forms_fields_and_schemas
+  - comments_attachments_and_history
+  - search_and_knowledge
+  - notifications_and_communications
+  - automation_and_webhooks
+  - dashboards_analytics_and_reporting
+  - audit_and_compliance
+  - api_integrations_and_marketplace
+  - billing_entitlements_and_feature_flags
+  # - ai_automation_permission_gateway   # enable if the product has AI/automation that acts for users
+
+products:
+  # --- EXAMPLE (replace with your own product areas) ---
+  example_area_a:
+    domain: describe_the_domain_here
+    capabilities: [capability_one, capability_two, capability_three]
+  example_area_b:
+    domain: describe_the_domain_here
+    capabilities: [capability_one, capability_two]

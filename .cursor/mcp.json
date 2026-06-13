@@ -1,0 +1,46 @@
+{
+  "_comment": "MCP server configuration for Aria's Agent Fleet. Copy this to your repo root as .cursor/mcp.json or merge into your existing one. See https://docs.cursor.com/context/model-context-protocol",
+  "mcpServers": {
+    "playwright-browser": {
+      "_comment": "Full browser control for Rover, Apex, Lumis, Trace, Pulse, Signal. Runs headless Chromium. Install: npx playwright install chromium",
+      "command": "npx",
+      "args": [
+        "@playwright/mcp@latest",
+        "--headless"
+      ],
+      "env": {
+        "PLAYWRIGHT_BROWSERS_PATH": ".playwright-browsers"
+      }
+    },
+    "task-state": {
+      "_comment": "SQLite task state API. Start with: python3 scripts/dashboard_api.py",
+      "command": "python3",
+      "args": [
+        "scripts/mcp_task_state_server.py"
+      ],
+      "env": {
+        "DATABASE_PATH": ".project/tasks/agent-tasks.db",
+        "PROJECT_REPO_ROOT": "."
+      }
+    },
+    "code-graph": {
+      "_comment": "Live code dependency graph query. Agents query the graph instead of grepping the codebase.",
+      "command": "python3",
+      "args": [
+        "scripts/mcp_code_graph_server.py"
+      ],
+      "env": {
+        "GRAPH_FILE": ".project/knowledge/code-graph/graph.json"
+      }
+    },
+    "filesystem": {
+      "_comment": "Scoped filesystem access for agents. Restrict to repo root only.",
+      "command": "npx",
+      "args": [
+        "-y",
+        "@modelcontextprotocol/server-filesystem",
+        "."
+      ]
+    }
+  }
+}

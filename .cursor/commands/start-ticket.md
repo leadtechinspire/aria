@@ -1,0 +1,1 @@
+Read the task packet under `.project/tasks/<TASK-ID>/task-packet.yaml`. Use the ticket-triage skill. Do not modify production code. Create `triage.md` and `orchestration-plan.md`, select the minimum required squad, define worktree ownership and list mandatory gates.

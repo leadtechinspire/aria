@@ -1,0 +1,1 @@
+Use the release-validation skill for `<TASK-ID>`. Verify evidence for every required gate and write `.project/tasks/<TASK-ID>/release-checklist.md` with a release or no-release recommendation. Do not deploy.

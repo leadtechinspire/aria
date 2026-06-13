@@ -1,0 +1,70 @@
+version: 1
+# ── CI gate-check configuration ───────────────────────────────────────────────
+# Used by CI pipelines (GitHub Actions / GitLab CI) to enforce quality
+# gates mechanically. Every check here blocks the PR merge button if it fails.
+#
+# Reference this config in your CI pipeline:
+#   python3 scripts/ci_gate_check.py --config .project/config/ci-gate-check.yaml
+
+gates:
+
+  escalation_resolved:
+    description: No unresolved escalation.md files exist in .project/tasks/
+    command: "python3 scripts/validate_agent_package.py --check escalations"
+    block_merge: true
+    severity: error
+
+  contract_drift:
+    description: Frozen API contracts match implementation
+    command: "python3 scripts/detect_contract_drift.py --ci"
+    trigger_on_paths: ["src/**", "api/**", "services/**", "apps/**"]
+    block_merge: true
+    severity: error
+
+  agent_package_valid:
+    description: All agent files have required frontmatter fields
+    command: "python3 scripts/validate_agent_package.py"
+    block_merge: true
+    severity: error
+
+  rbac_tests_on_permission_change:
+    description: RBAC persona tests run when auth/permission files change
+    command: "python3 scripts/run_next_agents.sh --check-gate rbac"
+    trigger_on_paths:
+      - "**/*auth*/**"
+      - "**/*permission*/**"
+      - "**/*rbac*/**"
+      - "**/*tenant*/**"
+    block_merge: true
+    severity: error
+
+  security_review_on_trigger:
+    description: Security review completed when security triggers apply
+    check_file: ".project/tasks/{TASK_ID}/security-review.md"
+    trigger_conditions:
+      - any_path_matches: ["**/*auth*/**", "**/*rbac*/**", "**/*finance*/**", "**/*ai*/**"]
+    block_merge: true
+    severity: error
+
+  release_checklist_complete:
+    description: All gates in release-checklist.md show passed (✅)
+    check_file: ".project/tasks/{TASK_ID}/release-checklist.md"
+    required_pattern: "no ⏳ or ❌ remaining"
+    block_merge: true
+    trigger_on_paths: ["**"]
+    severity: error
+
+  no_default_branch_commits:
+    description: No agent wrote directly to the default branch
+    command: "git log --oneline origin/main..HEAD | grep -v 'Merge'"
+    block_merge: true
+    severity: error
+
+# ── PR description requirements ───────────────────────────────────────────────
+pr_description:
+  required_sections:
+    - "## Task"          # Must reference a task ID
+    - "## Changes"       # Summary of changes
+    - "## Evidence"      # Links to QA/test evidence
+  task_id_pattern: "TASK-[0-9]+"
+  block_merge_if_missing: true

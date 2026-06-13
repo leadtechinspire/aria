@@ -1,0 +1,68 @@
+task_id: TASK-0000-example
+title: "Add permission-aware saved filters to project boards"
+status: triaged
+requester: human_owner
+
+problem_statement: >-
+  Project members on boards frequently re-apply the same filter
+  combinations (assignee + label + sprint) every session. There is no way to save
+  or share these filters. This causes friction for teams with 10+ members and
+  forces managers to describe their views verbally in standups. We need saved
+  filters that respect the project's RBAC so that private filters are visible only
+  to their creator and shared filters are visible only to members with at least
+  viewer access in that project.
+
+products:
+  - boards
+
+shared_capabilities:
+  - rbac_and_permission_schemes
+  - forms_fields_and_schemas
+  - search_and_knowledge
+  - audit_and_compliance
+
+personas:
+  - project_member
+  - project_administrator
+  - product_administrator
+  - read_only_executive
+
+acceptance_criteria:
+  - A project member can save the current board filter state with a name.
+  - Saved filters are scoped to a project and not visible across projects.
+  - A project member can mark a filter as private (only themselves) or shared (all project members with viewer+ access).
+  - A project administrator can delete any filter in the project.
+  - A product administrator can delete filters in any project.
+  - Saved filters appear in a dropdown sorted by: pinned first, then alphabetical.
+  - Applying a saved filter replaces the current filter state (no merge).
+  - All create, update and delete actions are written to the project audit log.
+  - Direct API access to another user's private filter returns 403.
+  - Cross-project filter access returns 404 (no enumeration).
+
+permission_requirements:
+  - project_member: create own filters, read shared filters, delete own filters
+  - project_administrator: read all filters, delete any filter
+  - product_administrator: read all filters in all projects, delete any filter
+  - read_only_executive: read shared filters, cannot create or delete
+
+non_functional_requirements:
+  - Filter save and load must complete in under 300ms at p95 for a project with 500 active filters.
+  - API endpoint must be idempotent for repeated save requests with the same name.
+
+data_impact: "New filters table. Relationship to projects, users and sprints. Soft-delete required for audit trail."
+migration_impact: "Additive schema migration only. No existing tables modified."
+seo_impact: none
+security_risk: medium  # RBAC on user-owned records, cross-project isolation required
+
+out_of_scope:
+  - Filter sharing across projects
+  - Filter templates at organisation level
+  - Exporting filter definitions
+  - Real-time collaborative filter editing
+
+source_material:
+  - ".cursor/rules/03-security-rbac.mdc"
+  - ".cursor/rules/08-database-migrations.mdc"
+
+human_decisions_required:
+  - "Should shared filters be visible to external collaborators with viewer access?"

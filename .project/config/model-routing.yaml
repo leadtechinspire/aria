@@ -1,0 +1,149 @@
+version: 1
+
+# ── Docker environment note ────────────────────────────────────────────────────
+# The project runs in Docker containers. When agents run as containers, model IDs can
+# be overridden at runtime without editing this file:
+#   CURSOR_MODEL_ID_OPUS=<id>
+#   CURSOR_MODEL_ID_SONNET=<id>
+#   CURSOR_MODEL_ID_GPT_BACKEND=<id>
+#   ... etc.
+# See .project/config/docker-environment.yaml for full env-var reference.
+# Run scripts/setup_model_routing.sh to populate placeholders interactively.
+
+policy:
+  critical_roles_use_model_pinned_top_level_agents: true
+  subagents_default_to_inherit: true
+  verify_selected_model_in_cursor_usage_log: true
+  do_not_guess_internal_model_ids: true
+
+models:
+  opus:
+    display_name: Claude Opus 4.8
+    cursor_model_id: REPLACE_WITH_CURSOR_MODEL_ID
+    env_override: CURSOR_MODEL_ID_OPUS
+    fallback: sonnet
+    use_for: [orchestration, architecture, complex_frontend, security, high_risk_product_design]
+    note: "Primary reasoning model. Use for all cross-domain and high-risk decisions."
+
+  sonnet:
+    display_name: Claude Sonnet 4.6
+    cursor_model_id: REPLACE_WITH_CURSOR_MODEL_ID
+    env_override: CURSOR_MODEL_ID_SONNET
+    fallback: null   # No fallback — sonnet is already the secondary Anthropic model
+    use_for: [product_analysis, content_strategy, documentation, routine_design_review, human_liaison]
+    note: "Balanced model. Also used as opus fallback for non-critical roles."
+
+  gpt_backend:
+    display_name: GPT-4o
+    cursor_model_id: REPLACE_WITH_CURSOR_MODEL_ID
+    env_override: CURSOR_MODEL_ID_GPT_BACKEND
+    fallback: sonnet
+    use_for: [backend, platform, database, integrations, release_engineering]
+    note: "If unavailable, sonnet is an acceptable fallback for backend roles."
+
+  gpt_utility:
+    display_name: GPT-4o mini
+    cursor_model_id: REPLACE_WITH_CURSOR_MODEL_ID
+    env_override: CURSOR_MODEL_ID_GPT_UTILITY
+    fallback: sonnet
+    use_for: [small_fixes, unit_tests, api_contract_checks, documentation_generation]
+
+  gemini_qa:
+    display_name: Gemini 2.5 Pro
+    cursor_model_id: REPLACE_WITH_CURSOR_MODEL_ID
+    env_override: CURSOR_MODEL_ID_GEMINI_QA
+    fallback: opus
+    use_for: [qa_strategy, visual_qa, accessibility, multimodal_failure_analysis]
+    note: "Multimodal preferred. Fall back to opus for text-only QA strategy tasks."
+
+  gemini_bulk:
+    display_name: Gemini 2.5 Flash
+    cursor_model_id: REPLACE_WITH_CURSOR_MODEL_ID
+    env_override: CURSOR_MODEL_ID_GEMINI_BULK
+    fallback: gemini_qa
+    use_for: [browser_exploration, repetitive_qa, evidence_collection]
+    note: "High-volume exploration. Termination criteria enforced in browser-exploration skill."
+
+  gemini_research:
+    display_name: Gemini 2.5 Flash
+    cursor_model_id: REPLACE_WITH_CURSOR_MODEL_ID
+    env_override: CURSOR_MODEL_ID_GEMINI_RESEARCH
+    fallback: sonnet
+    use_for: [market_research, keyword_research, competitor_monitoring]
+
+  composer:
+    display_name: Claude Sonnet 4.6
+    cursor_model_id: REPLACE_WITH_CURSOR_MODEL_ID
+    env_override: CURSOR_MODEL_ID_COMPOSER
+    fallback: sonnet
+    use_for: [routine_frontend, repetitive_refactors, documentation_maintenance]
+    note: "'Composer 2.5' is not a public model. Defaulted to Sonnet for routine frontend. Update if you have a fine-tuned model."
+
+# Lite triage: light, low-risk requests (a copy tweak, a version bump, a doc fix)
+# don't need the flagship orchestration model. When enabled, scripts/triage_tier.py
+# classifies the request and Aria runs triage on `lite_tier` for lite work; deep,
+# risky, or ambiguous requests still use her full `deep` tier, and a lite task that
+# turns out complex is re-escalated to deep.
+orchestration:
+  lite_triage_enabled: true
+  lite_tier: balanced          # tier used for lite triage (e.g. Sonnet / GPT-5-mini / Kimi)
+  deep_tier: deep              # tier used otherwise (Aria's default; flagship)
+
+# Maps each model profile to a runtime-agnostic capability tier. The orchestrator
+# uses the tier (not the vendor name) to pick the cheapest capable model on
+# whatever runtime/provider is active. See .project/config/providers.yaml.
+profile_tiers:
+  opus: deep
+  sonnet: balanced
+  gpt_backend: code
+  gpt_utility: utility
+  gemini_qa: qa
+  gemini_bulk: fast
+  gemini_research: research
+  composer: balanced
+
+role_assignments:
+  # ── Orchestration & strategy ──────────────────────────────────────────────
+  aria: opus          # Aria
+  portfolio-product-director: opus  # Vera
+  human-liaison: sonnet             # Sage
+  memory-keeper: sonnet             # Mnemo
+
+  # ── Elite design ─────────────────────────────────────────────────────────
+  elite-frontend-experience: opus   # Lumis — complex design reasoning requires full capability
+  elite-homepage-design: opus       # Apex — commercial homepage design, full reasoning required
+
+  # ── Architecture ─────────────────────────────────────────────────────────
+  chief-solution-architect: opus    # Atlas
+  identity-rbac-architect: opus     # Cipher
+  data-architect: opus              # Nexus
+  ux-design-architect: opus         # Canvas
+
+  # ── Implementation ────────────────────────────────────────────────────────
+  frontend-lead: opus               # Nova
+  frontend-worker: composer         # Pixel
+  backend-lead: gpt_backend         # Forge
+  platform-engineer: gpt_backend    # Bedrock
+  database-migration-engineer: gpt_backend  # Shift
+  integration-manager: gpt_backend  # Bridge
+  infrastructure-sre: gpt_backend   # Anchor
+  performance-engineer: gpt_backend # Blaze
+
+  # ── QA ────────────────────────────────────────────────────────────────────
+  qa-lead: gemini_qa                # Scout
+  browser-exploration-qa: gemini_bulk  # Rover
+  rbac-persona-qa: gemini_qa        # Prism
+  visual-accessibility-qa: gemini_qa   # Lens
+
+  # ── Release & security ────────────────────────────────────────────────────
+  security-reviewer: opus           # Shield
+  release-manager: gpt_backend      # Helm
+
+  # ── SEO & content ─────────────────────────────────────────────────────────
+  seo-director: sonnet              # Beacon
+  technical-seo: gpt_backend        # Trace
+  content-strategist: sonnet        # Quill
+  market-researcher: gemini_research  # Pulse
+  ai-visibility: gemini_research    # Signal
+  documentation-agent: sonnet       # Scribe
+

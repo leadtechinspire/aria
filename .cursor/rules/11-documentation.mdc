@@ -1,0 +1,8 @@
+---
+description: Documentation and release-note completion gate
+globs: **/*.md,**/docs/**,**/openapi/**
+alwaysApply: false
+---
+# Documentation
+
+Update user, administrator, API, migration, troubleshooting and release documentation as applicable. Examples must be executable or clearly marked as illustrative. Document permission requirements, failure behaviour and rollback steps.

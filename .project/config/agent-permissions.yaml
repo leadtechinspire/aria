@@ -1,0 +1,61 @@
+version: 1
+roles:
+  aria:
+    repository: read
+    task_artifacts: write
+    production_code: deny
+    merge: deny
+    deploy: deny
+  architects:
+    repository: read
+    architecture_docs: write
+    production_code: deny
+    merge: deny
+    deploy: deny
+  product_agents:
+    repository: read
+    requirements: write
+    production_code: deny
+    merge: deny
+    deploy: deny
+  implementation_agents:
+    repository: scoped_write
+    default_branch: deny
+    merge: deny
+    deploy: deny
+  qa_agents:
+    repository: read
+    tests_and_evidence: write
+    production_code: deny
+    merge: deny
+    deploy: deny
+  security_reviewer:
+    repository: read
+    findings: write
+    production_code: deny
+    merge: deny
+    deploy: deny
+  integration_manager:
+    repository: integration_branch_write
+    merge_to_default: pull_request_only
+    deploy: deny
+  release_manager:
+    repository: read
+    release_artifacts: write
+    merge: human_approved_only
+    deploy: deny
+  human_owner:
+    repository: admin
+    merge: allow
+    deploy: allow
+
+mandatory_human_approval:
+  - authentication_changes
+  - rbac_or_tenant_changes
+  - financial_actions
+  - remote_device_actions
+  - destructive_bulk_operations
+  - production_data_migrations
+  - ai_automation_tool_permission_changes
+  - external_data_exports
+  - production_deployment

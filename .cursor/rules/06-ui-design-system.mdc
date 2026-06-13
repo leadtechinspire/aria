@@ -1,0 +1,13 @@
+---
+description: Frontend, design-system, accessibility and permission-aware UI rules
+globs: **/*.{tsx,jsx,vue,svelte,css,scss,html}
+alwaysApply: false
+---
+# UI and design system
+
+- Use existing design tokens and shared components before creating new ones.
+- Cover loading, empty, partial, error, disabled and permission-denied states.
+- Preserve keyboard navigation, focus visibility, labels, semantics and screen-reader meaning.
+- Do not expose controls the user cannot use, but never rely on hiding them for security.
+- Validate responsive behaviour and long/translated content.
+- Complex frontend architecture is reviewed by `frontend-lead`; routine implementation may be delegated.

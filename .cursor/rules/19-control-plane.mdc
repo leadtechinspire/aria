@@ -1,0 +1,143 @@
+---
+description: Aria control plane — agents poll control signal files. Aria can stop, pause, redirect, or message any agent mid-flight. Cursor-native file-based protocol.
+globs: "**/*"
+alwaysApply: true
+---
+# Aria control plane
+
+## How it works in Cursor
+
+Cursor agents run as independent sessions — there is no real-time interrupt mechanism. Control signals work through a file every agent actively polls. Aria writes; agents read. The contract is:
+
+- **Aria** writes control signals using `scripts/aria_control.py`
+- **Every agent** checks its control signal file at defined checkpoints (rule 17)
+- **Acknowledgement** is mandatory — agents write back to the signal file when they act on a command
+
+The signal file lives at: `.project/tasks/<TASK-ID>/signals/control/<agent-slug>.signal`
+
+---
+
+## Signal commands
+
+### `none`
+Default state. Agent continues working normally.
+
+### `message`
+Aria has information the agent needs. Agent must read the message and acknowledge before continuing. Does not stop work.
+
+```yaml
+status: message
+command: message
+message: "Use the existing FilterChip component at src/components/ui/FilterChip.tsx — do not build a new one."
+from: aria
+sent_at: 2026-06-13T15:45:00Z
+```
+
+**Agent response:** Read message, incorporate it, then update the signal file:
+```yaml
+acknowledged_at: 2026-06-13T15:52:00Z
+acknowledged_by: forge
+action_taken: "Switched to FilterChip component as instructed. Updated filter-service.ts accordingly."
+status: acknowledged
+```
+
+### `redirect`
+Aria is changing the agent's scope or priority. Agent must stop current work, save a checkpoint, then read and apply the new scope.
+
+```yaml
+status: redirect
+command: redirect
+new_scope: "Deprioritise filter-service.ts. Focus first on filter-repository.ts — Shift has finished the migration and the data layer is unblocked."
+from: aria
+sent_at: 2026-06-13T16:00:00Z
+```
+
+**Agent response:** Checkpoint current state, acknowledge, pivot to new scope.
+
+### `pause`
+Aria needs the agent to stop and hold. A human decision is pending or a dependency has changed. Agent finishes its current atomic operation (current function, not current file), writes a checkpoint, then waits.
+
+```yaml
+status: pause
+command: pause
+reason: "Human decision pending on external collaborator access. Do not implement cross-tenant filter visibility until resolved."
+from: aria
+sent_at: 2026-06-13T16:15:00Z
+resume_condition: "human-decision.md written to task directory"
+```
+
+**Agent response:** Complete current atomic operation, checkpoint, write `paused` to heartbeat, then stop. Do not close the Cursor session — check back every 10 minutes or when notified.
+
+### `stop`
+Aria is terminating the agent's work for this session. Could be: emergency, conflict detected, scope invalid, task cancelled, or another agent has taken over.
+
+```yaml
+status: stop
+command: stop
+reason: "Contract conflict detected with Nova's frontend work. Atlas is reviewing. Do not commit current changes."
+from: aria
+sent_at: 2026-06-13T16:30:00Z
+preserve_work: true   # true = stash changes; false = discard
+```
+
+**Agent response:**
+1. Complete the current line (do not leave syntax errors)
+2. Write a checkpoint with exact state
+3. If `preserve_work: true` — stash or commit to a WIP branch
+4. If `preserve_work: false` — revert to last clean commit
+5. Acknowledge in the signal file
+6. Set heartbeat to `stopped`
+7. Write completion report with status `blocked` — never `completed`
+
+---
+
+## Agent polling protocol
+
+Agents check their control signal after:
+1. Every checkpoint written
+2. Before starting a new file
+3. Before any destructive operation (delete, bulk update, migration)
+4. After completing a function that takes >10 minutes
+5. Every time they write a heartbeat
+
+**Reading the signal file:**
+```python
+# Pseudocode — agents implement this pattern
+signal = read_yaml(".project/tasks/{TASK_ID}/signals/control/{MY_SLUG}.signal")
+command = signal.get("command", "none")
+
+if command == "stop":
+    checkpoint(); acknowledge(signal); stop()
+elif command == "pause":
+    checkpoint(); acknowledge(signal); wait_for_resume()
+elif command == "redirect":
+    checkpoint(); acknowledge(signal); apply_new_scope(signal["new_scope"])
+elif command == "message":
+    incorporate_message(signal["message"]); acknowledge(signal)
+# "none" → continue working
+```
+
+---
+
+## Aria's responsibility
+
+Aria must check all heartbeat files at the start of each orchestration cycle. If any agent's last heartbeat is:
+- **< 30 minutes old**: healthy, no action
+- **30–60 minutes old**: warn in orchestration log, consider checking in
+- **> 60 minutes old and not `completed` or `stopped`**: assume stalled — write a `message` signal asking for status, then escalate to human if no response in the next cycle
+
+Aria uses `scripts/aria_control.py` for all control plane operations — never manually edits signal files.
+
+---
+
+## Priority override
+
+In a true emergency (security breach, production incident, wrong task assigned), Aria can write a `stop` signal to all running agents simultaneously:
+
+```bash
+python3 scripts/aria_control.py --task TASK-1001 --all --stop \
+  --reason "Production incident declared — all non-incident work stopped" \
+  --preserve-work true
+```
+
+All agents that are mid-task will checkpoint and halt on their next poll.

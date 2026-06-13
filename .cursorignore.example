@@ -1,0 +1,12 @@
+# Never expose local secrets or generated data to agents
+.env
+.env.*
+**/secrets/**
+**/*.pem
+**/*.key
+**/node_modules/**
+**/dist/**
+**/build/**
+**/.next/**
+**/coverage/**
+.worktrees/**

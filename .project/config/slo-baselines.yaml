@@ -1,0 +1,60 @@
+version: 1
+# ── SLO baselines for post-deploy monitoring ───────────────────────────────────
+# Anchor (infrastructure-sre) reads this after every production deploy.
+# If any metric breaches its threshold for the sustained_minutes duration,
+# Anchor automatically creates a rollback task via event_router.py.
+
+policy:
+  check_interval_seconds: 30
+  sustained_minutes: 5          # breach must persist this long before triggering
+  auto_rollback_task: true      # write rollback task automatically
+  auto_rollback_agent: infrastructure-sre   # Anchor
+  notify_release_manager: true  # also flag Helm
+
+endpoints:
+  default:
+    p95_latency_ms: 500
+    p99_latency_ms: 1500
+    error_rate_percent: 1.0
+    apdex_threshold: 0.85
+
+  # Override per-service
+  example_service_a_api:
+    base_path: /api/software
+    p95_latency_ms: 300
+    error_rate_percent: 0.5
+
+  example_service_b_api:
+    base_path: /api/service
+    p95_latency_ms: 400
+    error_rate_percent: 0.5
+
+  example_service_c_api:
+    base_path: /api/finance
+    p95_latency_ms: 600    # finance operations allowed more time
+    error_rate_percent: 0.1  # but stricter on errors
+
+  example_service_d_api:
+    base_path: /api/oncall
+    p95_latency_ms: 200    # on-call must be fast
+    error_rate_percent: 0.1
+
+  example_ai_api:
+    base_path: /api/ai
+    p95_latency_ms: 3000   # AI inference is slower
+    error_rate_percent: 1.0
+
+# ── Homepage (public) ─────────────────────────────────────────────────────────
+public_pages:
+  homepage:
+    url: /
+    lcp_ms: 2000          # stricter than internal — homepage SLO is 2.0s
+    cls_threshold: 0.1
+    fid_ms: 100
+
+# ── Health check endpoints ────────────────────────────────────────────────────
+health_checks:
+  readiness: /readyz
+  liveness: /healthz
+  expected_status: 200
+  timeout_ms: 3000
